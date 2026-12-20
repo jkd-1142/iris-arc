@@ -1,17 +1,21 @@
 <div align="center">
 <img src="site/arc.svg" alt="Iris Arc" width="100%">
 
+Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在同一個 Git 儲存庫接手彼此的程式開發工作。
+
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
 ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
+我開發 Iris Arc，是為了在 AI 用完額度時省去重新說明任務的麻煩。最初的原型使用 Node.js，後來改用 Rust，在本機以 SQLite 儲存進度，並透過專案掛鉤與指示接續工作。
+
 # Claude 額度用完了？交給 Codex 接手。
 
-在同一個已連線的儲存庫開啟 Codex，輸入 **`làm tiếp`** 或 **`resume`**。Iris Arc 會讀取已儲存的進度，讓 Codex 接著完成工作，無需重新說明。
+在同一個已連線的儲存庫開啟 Codex，輸入 **`resume`**。Iris Arc 會讀取已儲存的進度，讓 Codex 接著完成工作，無需重新說明。
 
-![Claude Code 建立登入表單後用完額度。在 Codex 輸入 làm tiếp，接手密碼重設功能。](site/handoff-zh-TW.svg)
+![Claude Code 建立登入表單後用完額度。在 Codex 輸入 resume，接手密碼重設功能。](site/handoff-zh-TW.svg)
 
 ## 從 GitHub Releases 安裝
 

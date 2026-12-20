@@ -1,11 +1,15 @@
 <div align="center">
 <img src="site/arc.svg" alt="Iris Arc" width="100%">
 
+Iris Arc là công cụ dòng lệnh giúp Claude Code, Codex và Antigravity tiếp quản cùng một nhiệm vụ lập trình trong một repo Git.
+
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
 ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
+
+Mình tạo Iris Arc để khỏi phải mô tả lại công việc mỗi khi một AI hết hạn mức. Bản đầu tiên viết bằng Node.js. Bản hiện tại viết bằng Rust, lưu tiến độ vào SQLite trên máy và dùng hook cùng hướng dẫn trong dự án để tiếp tục công việc.
 
 # Claude hết hạn mức? Gõ “làm tiếp” trong Codex.
 

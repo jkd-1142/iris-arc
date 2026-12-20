@@ -1,6 +1,7 @@
 param([string]$Artifacts)
 $ErrorActionPreference='Stop'
-Set-Location $PSScriptRoot
+$root = (Resolve-Path "$PSScriptRoot/../..").Path
+Set-Location $root
 $builds=[ordered]@{
  'windows-x64.exe'='target/release/iris-arc.exe'
  'linux-x64'='target/x86_64-unknown-linux-musl/release/iris-arc'
@@ -17,21 +18,21 @@ if ($Artifacts) {
   'macos-arm64'="$Artifacts/iris-macos-15/iris-arc"
  }
 }
-$files=@('.gitignore','.gitattributes','README.md','README.vi.md','LICENSE','NOTICE','THIRD-PARTY.md','README.zh-TW.md','Cargo.toml','Cargo.lock','test-install.ps1','test-install.sh','release-rust.ps1','.github/workflows/native.yml','.github/workflows/install.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
-$web=@('arc.svg','handoff-en.svg','handoff-vi.svg','handoff-zh-TW.svg','index.html','checks.json','install.ps1','install.sh')
+$files=@('.gitignore','.gitattributes','README.md','README.vi.md','LICENSE','NOTICE','THIRD-PARTY.md','README.zh-TW.md','Cargo.toml','Cargo.lock','.github/scripts/release.ps1','.github/workflows/native.yml','.github/workflows/install.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
+$web=@('arc.svg','handoff-en.svg','handoff-vi.svg','handoff-zh-TW.svg','index.html','install.ps1','install.sh')
 $files+=@($web|ForEach-Object {"site/$_"})
 function Assert-PublicFile([string]$Path) {
     $item=Get-Item -LiteralPath $Path
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -lt 1) {throw "Invalid input $Path"}
     $bytes=[IO.File]::ReadAllBytes($item.FullName)
     $raw=[Text.Encoding]::Latin1.GetString($bytes).Replace([string][char]0,'')
-    foreach($value in @($env:USERPROFILE,$PSScriptRoot,$env:COMPUTERNAME)) {
+    foreach($value in @($env:USERPROFILE,$root,$env:COMPUTERNAME)) {
         if($value -and $value.Length -gt 5 -and $raw.Replace('\','/').Contains($value.Replace('\','/'),[StringComparison]::OrdinalIgnoreCase)){throw "Private path or host in $Path"}
     }
     if($raw -match '(?i)[a-z]:[\\/]+Users[\\/]+|/Use[r]s/[^/ ]+/|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[a-z0-9]{30,}|sk-[a-z0-9][a-z0-9_-]{29,}|github_pat_[a-z0-9_]{40,}'){throw "Private content in $Path"}
 }
 foreach($f in ($files + @($builds.Values))){Assert-PublicFile $f}
-$base=Join-Path $PSScriptRoot 'dist/rust'
+$base=Join-Path $root 'dist/rust'
 $stage=Join-Path $base ([guid]::NewGuid().ToString())
 $null=New-Item -Path $stage -ItemType Directory -Force
 $src=Join-Path $stage 'iris-arc-source.zip'

@@ -24,10 +24,68 @@ jobs:
       - run: cargo test --release --locked
       - run: cargo run --release --locked -- --version
       - if: runner.os != 'Windows'
-        run: sh -n site/install.sh && sh test-install.sh
+        name: Verify Unix installer
+        shell: sh
+        run: |
+          sh -n site/install.sh
+          # Exercise the installer without changing the account or fetching a release.
+          set -eu
+          bin="$PWD/target/release/iris-arc"
+          test -x "$bin"
+          home=$(mktemp -d)
+          export HOME="$home"
+          export SHELL=/bin/bash
+          case "$(uname -s)" in Linux) platform=linux;; Darwin) platform=macos;; *) exit 1;; esac
+          case "$(uname -m)" in x86_64) cpu=x64;; arm64|aarch64) cpu=arm64;; *) exit 1;; esac
+          url="https://github.com/jkd-1142/iris-arc/releases/download/v2.0.1/iris-arc-$platform-$cpu"
+          if command -v sha256sum >/dev/null; then digest=$(sha256sum < "$bin"); else digest=$(shasum -a 256 < "$bin"); fi
+          curl() {
+            while [ "$#" -gt 0 ]; do
+              case "$1" in
+                "$url.sha256") printf '%s\n' "${digest%% *}"; return;;
+                "$url") test "$2" = "-o" && cp "$bin" "$3"; return;;
+              esac
+              shift
+            done
+            return 1
+          }
+          ( . ./site/install.sh )
+          ( . ./site/install.sh )
+          digest=bad
+          if ( . ./site/install.sh ); then exit 2; fi
+          cmp "$bin" "$HOME/.local/bin/iris-arc"
+          "$HOME/.local/bin/iris-arc" --version
       - if: runner.os == 'Windows'
-        run: ./test-install.ps1
+        name: Verify Windows installer
         shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Join-Path $env:GITHUB_WORKSPACE ('target\install test ' + [guid]::NewGuid())
+          $binary = Join-Path $env:GITHUB_WORKSPACE 'target\release\iris-arc.exe'
+          $expected = (Get-FileHash -LiteralPath $binary).Hash
+          $original = $env:Path
+          function Invoke-RestMethod {
+              param([string]$Uri,[switch]$UseBasicParsing)
+              if ($Uri -ne 'https://github.com/jkd-1142/iris-arc/releases/download/v2.0.1/iris-arc-windows-x64.exe.sha256') { throw 'Wrong checksum URL' }
+              return $expected
+          }
+          function Invoke-WebRequest {
+              param([string]$Uri,[switch]$UseBasicParsing,[string]$OutFile)
+              if ($Uri -ne 'https://github.com/jkd-1142/iris-arc/releases/download/v2.0.1/iris-arc-windows-x64.exe') { throw 'Wrong binary URL' }
+              Copy-Item -LiteralPath $binary -Destination $OutFile
+          }
+          $code = (Get-Content "$env:GITHUB_WORKSPACE/site/install.ps1" -Raw).TrimEnd()
+          $install = [scriptblock]::Create($code + ' -Portable $fixture')
+          try {
+              & $install
+              & $install
+              if ((& "$fixture/iris-arc.exe" --version) -ne 'iris-arc 2.0.1') { throw 'Version' }
+              $expected = '0' * 64
+              try { & $install; throw 'Accepted corrupted download' }
+              catch { if ($_.Exception.Message -ne 'Checksum mismatch') { throw } }
+              if ((Get-FileHash "$fixture/iris-arc.exe").Hash -ne (Get-FileHash $binary).Hash) { throw 'Lost prior version' }
+              'Install, upgrade and rejection passed'
+          } finally { $env:Path = $original }
 
       - uses: actions/upload-artifact@v4
         with:

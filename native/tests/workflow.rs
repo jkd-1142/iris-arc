@@ -388,3 +388,76 @@ fn always_on_without_plugin_or_prompt() {
     assert_eq!(b["history"], serde_json::Value::Null);
     assert!(full["history"].is_array());
 }
+
+#[test]
+fn destructive_relative_test_only_touches_temporary_copies() {
+    let r = Repo::new();
+    r.init();
+    fs::create_dir(r.root.join("data")).unwrap();
+    r.put("data/db.json", "original");
+    r.put(
+        "f.test.js",
+        r#"const fs=require('node:fs');
+require('node:test')('sum',()=>{
+ require('node:assert').strictEqual(process.env.NODE_ENV,"test");
+ require('node:assert').strictEqual(fs.readFileSync('data/db.json','utf8'),'original');
+ fs.unlinkSync('data/db.json');
+ require('node:assert').strictEqual(require('./f')(4,2),6);
+});"#,
+    );
+    let check = || {
+        assert_eq!(
+            fs::read_to_string(r.root.join("data/db.json")).unwrap(),
+            "original"
+        )
+    };
+    let args = [
+        "code",
+        "fix sum",
+        "--file",
+        "f.js",
+        "--test",
+        "f.test.js",
+        "--id",
+        "add",
+        "--preview",
+    ];
+    assert_eq!(r.call(&args)["state"], "preview");
+    check();
+    assert_eq!(
+        r.call(&["resume", "--apply", "--id", "add"])["state"],
+        "verified"
+    );
+    check();
+    assert_eq!(r.call(&["recheck", "--id", "add"])["state"], "verified");
+    check();
+}
+
+#[test]
+fn manual_connection_does_not_install_resume_handlers() {
+    let r = Repo::new();
+    r.put("AGENTS.md", "user");
+    assert_eq!(
+        r.call(&["connect", "--manual", "--agent", "agy"])["lead"],
+        "agy"
+    );
+    for f in [
+        ".agents/hooks.json",
+        ".codex/hooks.json",
+        ".claude/settings.local.json",
+        "CLAUDE.md",
+    ] {
+        assert!(!r.root.join(f).exists());
+    }
+    r.call(&["connect"]);
+    let result = r.call(&["connect", "--manual"]);
+    assert!(result["hooks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|v| v["installed"] == false));
+    assert_eq!(
+        fs::read_to_string(r.root.join("AGENTS.md")).unwrap(),
+        "user"
+    );
+}

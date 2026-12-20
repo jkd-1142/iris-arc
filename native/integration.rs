@@ -8,7 +8,12 @@ pub fn doctor() -> V {
 }
 pub fn connect(db: &Store, a: &Args) -> Result<V> {
     let mode = if a.at(0) == "connect" {
-        "install"
+        if a.has("--manual") {
+            ensure!(!a.has("--host"), "Use --agent with --manual");
+            "remove"
+        } else {
+            "install"
+        }
     } else {
         a.at(1)
     };
@@ -102,7 +107,7 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
                 json!({"hooks":[handler]})
             };
             let mut migrated = false;
-            if cfg!(windows) && h == "claude" && mode == "install" {
+            if cfg!(windows) && h == "claude" && mode != "show" {
                 let old_rule = json!({"hooks":[{"type":"command","timeout":150,"command":cmd}]});
                 if let Some(slot) = entries.iter_mut().find(|v| **v == old_rule) {
                     *slot = rule.clone();
@@ -110,9 +115,12 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
                 }
             }
             let installed = entries.contains(&rule);
+            if a.has("--manual") {
+                ensure!(!entries.iter().any(|v|v!=&rule && v.to_string().contains(&format!(" hook {h} {binding}"))),"Different Iris Arc hook path in {file}. Check before switching to manual mode.");
+            }
             let changed = migrated || (mode != "show" && installed != (mode == "install"));
             if changed {
-                if migrated {
+                if migrated && mode == "install" {
                 } else if installed {
                     entries.retain(|x| x != &rule)
                 } else {
@@ -136,7 +144,7 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
                 }
                 stage(file, old, serde_json::to_string_pretty(&config)? + "\n")?;
             }
-            hooks.push(json!({"host":h,"name":file,"changed":changed,"installed":if migrated{true}else if changed{!installed}else{installed}}))
+            hooks.push(json!({"host":h,"name":file,"changed":changed,"installed":if changed{mode=="install"}else{installed}}))
         }
         ensure!(!hooks.is_empty(), "Host sai");
     }

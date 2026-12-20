@@ -12,6 +12,7 @@ use integration::*;
 mod local;
 mod meta;
 mod missing;
+mod proposal;
 mod review;
 mod work;
 fn main() {
@@ -59,7 +60,7 @@ fn run(mut a: Args) -> Result<V> {
             return Ok(V::Null);
         }
         "" | "--help" | "help" => {
-            println!("iris-arc doctor | connect | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--test FILE] [--preview] [--background]\niris-arc resume --id ID --retry-cancelled\niris-arc hook claude --diagnose\niris-arc status [--id ID] [--full]\niris-arc skills list | skills inspect NAME\niris-arc resume | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
+            println!("iris-arc doctor | connect [--manual] [--agent claude|codex|agy] | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--scope a.js,b.js] [--test FILE] [--preview] [--background]\niris-arc resume --id ID --retry-cancelled\niris-arc hook claude --diagnose\niris-arc status [--id ID] [--full]\niris-arc skills list | skills inspect NAME\niris-arc resume | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
             return Ok(V::Null);
         }
         "state-dir" => return Ok(json!(Store::location()?.2)),
@@ -356,6 +357,13 @@ fn run(mut a: Args) -> Result<V> {
     t["owner"] = json!(host);
     t["generation"] = json!(n(&t["generation"]) + 1);
     t["pid"] = json!(std::process::id());
+    if cmd == "resume"
+        && t["state"] == "failed"
+        && t["trial"]["ok"] == false
+        && !t["preview"].is_boolean()
+    {
+        t["preview"] = json!(true);
+    }
     t["state"] = json!("running");
     t["error"] = V::Null;
     t["history"]

@@ -100,15 +100,20 @@ pub fn examples(t: &mut V) -> Result<Vec<V>> {
     t["test"] = json!(test);
     Ok(vec![change(&target, &body)?, change(&test, &suite)?])
 }
-fn test(dir: &Path, t: &V, cancel: &impl Fn() -> bool) -> Result<V> {
+fn test(dir: &tempfile::TempDir, t: &V, cancel: &impl Fn() -> bool) -> Result<V> {
     test_worker(dir, t, cancel, None)
 }
 fn test_worker(
-    dir: &Path,
+    copy: &tempfile::TempDir,
     t: &V,
     cancel: &impl Fn() -> bool,
     store: Option<(&Store, &str)>,
 ) -> Result<V> {
+    let dir = copy.path();
+    ensure!(
+        !normal(dir)?.starts_with(normal(Path::new("."))?),
+        "Test directory inside project"
+    );
     let f = s(&t["test"]);
     let rust = f == "Cargo.toml" || f.is_empty() && dir.join("Cargo.toml").is_file();
     let mut c = if rust {
@@ -126,6 +131,47 @@ fn test_worker(
         }
         c
     };
+    if !rust {
+        // Do not inherit app database paths or account secrets in Node tests.
+        c.env_clear();
+        for k in [
+            "PATH",
+            "SystemRoot",
+            "WINDIR",
+            "ComSpec",
+            "PATHEXT",
+            "SystemDrive",
+            "LANG",
+            "TZ",
+        ] {
+            if let Some(v) = env::var_os(k) {
+                c.env(k, v);
+            }
+        }
+        let home = tempfile::tempdir_in(dir)?;
+        for k in [
+            "HOME",
+            "USERPROFILE",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+        ] {
+            c.env(k, home.path());
+        }
+        c.env("NODE_ENV", "test");
+        let _ = home.keep();
+    }
+    c.env("PWD", dir)
+        .env("INIT_CWD", dir)
+        .env("CARGO_TARGET_DIR", dir.join("target"))
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("NODE_OPTIONS")
+        .env_remove("NODE_PATH")
+        .env_remove("STATE_HOME");
     let (code, out, _) = capture_child(
         c.current_dir(dir),
         "",
@@ -168,6 +214,10 @@ fn test_worker(
 }
 fn sandbox() -> Result<tempfile::TempDir> {
     let temp = tempfile::tempdir()?;
+    ensure!(
+        !normal(temp.path())?.starts_with(normal(Path::new("."))?),
+        "Temporary directory inside repository"
+    );
     let mut total = 0;
     for f in files()? {
         let Ok(p) = safe(&f) else { continue };
@@ -184,8 +234,10 @@ fn sandbox() -> Result<tempfile::TempDir> {
 }
 fn infer(t: &mut V, cancel: &impl Fn() -> bool) -> Result<Vec<V>> {
     let tmp = sandbox()?;
-    let dir = tmp.path();
-    ensure!(test(dir, t, cancel)?["code"] != 0, "Test ban đầu không lỗi");
+    ensure!(
+        test(&tmp, t, cancel)?["code"] != 0,
+        "Test ban đầu không lỗi"
+    );
     let mut tries = 0;
     for f in files()? {
         if !local::permitted(t, &f)
@@ -221,8 +273,10 @@ fn infer(t: &mut V, cancel: &impl Fn() -> bool) -> Result<Vec<V>> {
                 ensure!(tries <= 40 && !cancel(), "Đã dừng tìm lời giải");
                 let mut next = src.clone();
                 next.replace_range(i..i + from.len(), to);
+                let tmp = sandbox()?;
+                let dir = tmp.path();
                 fs::write(dir.join(&f), &next)?;
-                let evidence = test(dir, t, cancel)?;
+                let evidence = test(&tmp, t, cancel)?;
                 if evidence["ok"] != true && t["previous"].is_null() {
                     t["previous"] = evidence.clone();
                     let mut history = list(&t["history"]);
@@ -235,7 +289,7 @@ fn infer(t: &mut V, cancel: &impl Fn() -> bool) -> Result<Vec<V>> {
                 if evidence["ok"] == true {
                     return Ok(vec![change(&f, &next)?]);
                 }
-                fs::write(dir.join(&f), &src)?;
+                drop(tmp);
             }
         }
     }
@@ -250,19 +304,8 @@ fn consult(
 ) -> Result<Vec<V>> {
     let pin = s(&t["effective"]["implementer"]).to_owned();
     let (host, model) = pin.split_once('/').unwrap_or((&pin, ""));
-    let file = s(&t["target"]).to_owned();
-    ensure!(local::permitted(t, &file), "Ngoài phạm vi sửa tự động");
-    safe(&file)?;
-    let src = if Path::new(&file).exists() {
-        read(&file)?
-    } else {
-        String::new()
-    };
-    ensure!(!secret(&src), "Phát hiện bí mật");
-    let input =
-        json!({"goal":t["goal"],"file":file,"source":if a.has("--include-source"){&src}else{""}});
-    let rules = worker_rules();
-    let prompt=format!("{rules} Return only JSON with string fields from (unique substring) and to (replacement). For new file use empty from. No tools. {input}");
+    let sources = proposal::sources(t)?;
+    let prompt = proposal::prompt(t, &sources, a.has("--include-source"))?;
     let adapter = s(&t["adapter"]).to_owned();
     let answer = {
         ensure!(
@@ -281,18 +324,18 @@ fn consult(
         t["unresolved"] = V::Null;
         parse_json(s(&v["answer"]))?
     };
-    let from = answer["from"].as_str().context("Thiếu from")?;
-    let to = answer["to"].as_str().context("Thiếu to")?;
-    ensure!(
-        from != to
-            && (if src.is_empty() {
-                from.is_empty()
-            } else {
-                !from.is_empty() && src.matches(from).count() == 1
-            }),
-        "Đề xuất không khớp"
-    );
-    Ok(vec![change(&file, &src.replacen(from, to, 1))?])
+    proposal::apply(&answer, &sources)?
+        .into_iter()
+        .map(|(f, next)| {
+            let mut item = change(&f, &next)?;
+            item["focus"] = json!(sources[&f]
+                .bytes()
+                .zip(next.bytes())
+                .take_while(|(a, b)| a == b)
+                .count());
+            Ok(item)
+        })
+        .collect()
 }
 pub fn execute(
     db: &Store,
@@ -304,6 +347,40 @@ pub fn execute(
 ) -> Result<&'static str> {
     let start = snapshot()?;
     let mut plan = list(&t["plan"]);
+    let generated =
+        matches!(s(&t["adapter"]), "real" | "native" | "cli") && s(&t["from"]).is_empty();
+    if generated && t["trial"]["ok"] == false && !plan.is_empty() && !recheck {
+        t["rejected"] = proposal::signature(&plan);
+        let previous: Vec<_> = plan
+            .iter()
+            .take(8)
+            .map(|item| {
+                let snippet = if a.has("--include-source") {
+                    proposal::excerpt(
+                        s(&item["next"]),
+                        s(&t["goal"]),
+                        item["focus"].as_u64().map(|v| v as usize),
+                        900,
+                    )
+                } else {
+                    V::Null
+                };
+                json!({"file":item["file"],"failedVersion":snippet})
+            })
+            .collect();
+        t["trialProblem"] = json!({"tests":t["trial"],"changed":previous});
+        plan.clear();
+        t["plan"] = V::Null;
+        db.put(key, t)?;
+    }
+    if generated && t["trialProblem"].is_object() && plan.is_empty() && a.has("--scope") {
+        ensure!(!a.opt("--scope").is_empty(), "Missing scope");
+        t["target"] = json!("");
+        t["scope"] = json!(a.opt("--scope"));
+    }
+    if a.has("--preview") {
+        t["preview"] = json!(true);
+    }
     if plan.is_empty() {
         if matches!(s(&t["engine"]), "ollama" | "llama") {
             plan = local::propose(t, &cancel)?
@@ -339,6 +416,14 @@ pub fn execute(
                 ensure!(src != next, "Không có thay đổi");
                 plan.push(change(f, &next)?)
             }
+        }
+        if generated {
+            ensure!(
+                proposal::signature(&plan) != t["rejected"],
+                "AI repeated the failed change. Refine the goal or the source context."
+            );
+            t["trial"] = V::Null;
+            t["testEvidence"] = V::Null;
         }
         t["plan"] = json!(plan);
         db.put(key, t)?;
@@ -381,25 +466,28 @@ pub fn execute(
         pending.push((p, old, s(&entry["next"])))
     }
     if !pending.is_empty() {
-        let tmp = sandbox()?;
         if (t["regression"] == true || t["kind"] == "code")
             && t["baseline"].is_null()
             && pending.iter().all(|(_, old, _)| old.is_some())
         {
-            let mut base = test(tmp.path(), t, &cancel)?;
+            let tmp = sandbox()?;
+            let mut base = test(&tmp, t, &cancel)?;
             ensure!(base["code"] != 0, "Chưa tái hiện lỗi");
             base["inputs"] = start["inputs"].clone();
             t["baseline"] = base;
             db.put(key, t)?
         }
+        let tmp = sandbox()?;
         for (p, _, body) in &pending {
             let dest = tmp.path().join(p);
             fs::create_dir_all(dest.parent().unwrap())?;
             fs::write(dest, body)?;
         }
-        let trial = test(tmp.path(), t, &cancel)?;
+        let trial = test(&tmp, t, &cancel)?;
+        ensure!(snapshot()? == start, "Inputs changed during trial");
         if trial["ok"] != true {
-            t["trial"] = trial;
+            t["trial"] = trial.clone();
+            t["testEvidence"] = trial;
             if matches!(s(&t["engine"]), "ollama" | "llama")
                 && t["trialProblem"].is_null()
                 && snapshot()? == start
@@ -410,6 +498,8 @@ pub fn execute(
             }
             return Ok("failed");
         }
+        t["trial"] = V::Null;
+        t["testEvidence"] = trial;
         if a.has("--preview") || t["preview"] == true && !a.has("--apply") {
             t["preview"] = json!(true);
             return Ok("preview");
@@ -449,7 +539,8 @@ pub fn execute(
         std::process::exit(79)
     }
     let snap = snapshot()?;
-    let mut evidence = test_worker(&db.root, t, &cancel, Some((db, key)))?;
+    let verified_copy = sandbox()?;
+    let mut evidence = test_worker(&verified_copy, t, &cancel, Some((db, key)))?;
     ensure!(
         !cancel() && snap == snapshot()?,
         "Đầu vào đã đổi khi chạy test"

@@ -18,7 +18,7 @@ if ($Artifacts) {
   'macos-arm64'="$Artifacts/iris-macos-15/iris-arc"
  }
 }
-$files=@('.gitignore','.gitattributes','README.md','README.vi.md','LICENSE','NOTICE','THIRD-PARTY.md','README.zh-TW.md','Cargo.toml','Cargo.lock','.github/scripts/release.ps1','.github/workflows/native.yml','.github/workflows/install.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
+$files=@('.gitignore','.gitattributes','README.md','README.vi.md','LICENSE','NOTICE','THIRD-PARTY.md','README.zh-TW.md','Cargo.toml','Cargo.lock','.github/scripts/release.ps1','.github/workflows/native.yml','.github/workflows/install.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/proposal.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
 $web=@('arc.svg','handoff-en.svg','handoff-vi.svg','handoff-zh-TW.svg','index.html','install.ps1','install.sh')
 $files+=@($web|ForEach-Object {"site/$_"})
 function Assert-PublicFile([string]$Path) {

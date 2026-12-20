@@ -17,7 +17,24 @@ pub fn approve(
     let pin = s(&t["effective"][role]).to_owned();
     let (host, model) = pin.split_once('/').unwrap_or((&pin, ""));
     let snap = snapshot()?;
-    let changes=list(&t["plan"]).iter().map(|p|json!({"file":p["file"],"before":p["before"],"after":p["after"],"next":if a.has("--include-source"){p["next"].clone()}else{V::Null}})).collect::<Vec<_>>();
+    let entries = list(&t["plan"]);
+    let budget = 44000 / entries.len().max(1);
+    let changes = entries
+        .iter()
+        .map(|p| {
+            let source = if a.has("--include-source") {
+                proposal::excerpt(
+                    s(&p["next"]),
+                    s(&t["goal"]),
+                    p["focus"].as_u64().map(|v| v as usize),
+                    budget,
+                )
+            } else {
+                V::Null
+            };
+            json!({"file":p["file"],"before":p["before"],"after":p["after"],"next":source})
+        })
+        .collect::<Vec<_>>();
     let mut prompt = json!({"protocol":"review-v1","role":role,"goal":t["goal"],"test":t["test"],"edits":changes,"inputs":snap["inputs"],"evidence":t["testEvidence"],"rules":worker_rules(),"instructions":"Read only. For implementer or designer, assess the proposed next source before it is applied. The current file is expected to fail. For reviewer check applied files and evidence. Output ONLY one JSON object containing approved (boolean) and digest (copy exactly). No prose, explanation or Markdown."});
     if host == "agy" && a.has("--include-source") {
         prompt["instructions"]=json!("Do not call tools. Review supplied next source and goal only. For reviewer also require passing test evidence. Output one JSON object with approved boolean and exact digest only.");
@@ -54,6 +71,13 @@ pub fn approve(
         }
     }
     prompt["digest"] = json!(digest);
+    if native {
+        let serialized = prompt.to_string();
+        ensure!(
+            serialized.len() < 64000 && !secret(&serialized),
+            "Review too large or sensitive"
+        );
+    }
     let mut job =
         json!({"host":host,"role":role,"model":model,"state":"running","id":id,"digest":digest});
     job["generation"] = t["generation"].clone();

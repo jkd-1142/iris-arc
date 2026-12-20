@@ -1,19 +1,17 @@
 <div align="center">
-<img src="site/arc.svg" alt="Iris Arc" width="100%">
+<h1>Iris Arc</h1>
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
-# 切換助手。 保留進度。
+# Claude 額度用完了？交給 Codex 接手。
 
-在同一個 Git 儲存庫中，讓 Claude Code、Codex 和 Antigravity 接續工作。Iris Arc 會在本機儲存進度，重新測試程式碼後再確認完成。
+在同一個已連線的儲存庫開啟 Codex，輸入 **`làm tiếp`** 或 **`resume`**。Iris Arc 會讀取已儲存的進度，讓 Codex 接著完成工作，無需重新說明。
 
-![Claude Code 預覽修改，Codex 接手後通過兩項測試](site/demo.gif)
-
-*CLI 交接模擬*
+![Claude Code 建立登入表單後用完額度。在 Codex 輸入 làm tiếp，接手密碼重設功能。](site/handoff-zh-TW.svg)
 
 ## 從 GitHub Releases 安裝
 
@@ -35,38 +33,26 @@ curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install
 
 [檢視安裝指令碼](site/install.ps1) · [Shell](site/install.sh) · [GitHub Releases](https://github.com/jkd-1142/iris-arc/releases)
 
-## 在空白 Git 儲存庫中試用
-
-此 JavaScript 範例需要 Node.js 24。請只在可信任的儲存庫中執行測試。
-
-```sh
-iris-arc code 'area(3,4) => 12; area(8,5) => 40' --id area --preview
-iris-arc plan --id area
-iris-arc resume --id area --apply
-iris-arc report --id area
-```
-
-預覽會列出兩個預計建立的檔案。請先使用 `plan` 檢查，再執行 `--apply`。兩項測試都通過後，報告會顯示 `verified`。
-
-![套用變更前後的 area 任務](site/area.svg)
-
 ## 首次連線
 
+在 Git 儲存庫中執行一次即可。Iris Arc 支援 Claude Code、Codex 和 Antigravity。
+
 ```sh
-iris-arc --version
-iris-arc doctor
 iris-arc connect
 ```
 
-**繼續** · Claude Code / Codex / Antigravity
-
 SQLite 會在本機儲存進度。有多個任務時，請選擇任務 ID。發生衝突時保留原始檔案。
+
+呼叫 AI 可能消耗額度。請勿在提示中輸入金鑰。提交前請檢查掛鉤中的本機路徑。
+
+<details>
+<summary>其他 CLI 指令與疑難排解</summary>
 
 ### 追蹤與接手
 
 ```sh
 iris-arc status
-iris-arc resume --id area
+iris-arc resume --id login
 iris-arc via claude "resume"
 ```
 
@@ -77,22 +63,8 @@ iris-arc via claude "resume"
 加上 --background 即可在背景執行，用 wait 等待結果，或用 cancel 要求停止。
 
 ```sh
-iris-arc resume --id area --background
-iris-arc wait --id area
-```
-
-## 測試
-
-| 每個平台的測試數 | 線上交接方向 | 持續整合平台 | 常駐服務 |
-|---|---|---|---|
-| 21/21 | 6/6 | 5/5 | 0 |
-
-六個交接方向均使用真實 CLI，每個助手的本機審查額度為一次。測試未刻意耗盡帳戶額度。
-
-呼叫 AI 可能消耗額度。請勿在提示中輸入金鑰。提交前請檢查掛鉤中的本機路徑。
-
-```sh
-cargo test --release --locked
+iris-arc resume --id login --background
+iris-arc wait --id login
 ```
 
 ## 中斷連線
@@ -111,13 +83,7 @@ iris-arc plan --id sq
 iris-arc resume --id sq --retry-cancelled
 ```
 
-## 診斷 Claude 掛鉤
-
-掛鉤只處理 UserPromptSubmit 事件，cwd 必須位於已連線的儲存庫內，且提示只能包含繼續指令。其他輸入會被略過。以下 PowerShell 7 範例不會變更任務。設定 IRIS_ARC_HOOK_DEBUG=1 可在標準錯誤輸出查看略過原因，不會記錄提示內容。
-
-```powershell
-@{hook_event_name="UserPromptSubmit"; cwd=$PWD.Path; prompt="resume"} | ConvertTo-Json -Compress | iris-arc hook claude --diagnose
-```
+</details>
 
 ## 授權條款與致謝
 

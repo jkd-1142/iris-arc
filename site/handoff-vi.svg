@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 468" width="1120" height="468" role="img">
+<title>Claude Code hết hạn mức khi làm trang đăng nhập. Gõ làm tiếp để Codex tiếp quản phần đặt lại mật khẩu.</title>
+<defs>
+<linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="489" x2="621"><stop stop-color="#ffa578"/><stop offset=".5" stop-color="#c599ff"/><stop offset="1" stop-color="#5aebd5"/></linearGradient>
+<linearGradient id="bg" x2=".9" y2=".6"><stop stop-color="#131326"/><stop offset=".55" stop-color="#211c40"/><stop offset="1" stop-color="#0c2230"/></linearGradient>
+</defs>
+<rect width="1120" height="468" rx="24" fill="url(#bg)"/>
+<g font-family="Arial, sans-serif" fill="#f6f7ff">
+<g transform="translate(30 30)">
+<rect width="460" height="350" rx="20" fill="#101421" stroke="#654842"/>
+<circle cx="36" cy="37" r="9" fill="#ffa578"/>
+<text x="58" y="45" font-size="25" font-weight="bold">Claude Code</text>
+<text x="430" y="44" text-anchor="end" font-family="monospace" font-size="19" fill="#acb5cf">~/shop</text>
+<path d="M0 72H460" stroke="#31364c"/>
+<rect x="184" y="94" width="248" height="54" rx="20" fill="#30354b"/>
+<text x="308" y="129" text-anchor="middle" font-size="21" font-weight="bold" fill="#fff">Tạo trang đăng nhập.</text>
+</g><g transform="translate(630 30)">
+<rect width="460" height="350" rx="20" fill="#101421" stroke="#346062"/>
+<circle cx="36" cy="37" r="9" fill="#67ebd4"/>
+<text x="58" y="45" font-size="25" font-weight="bold">Codex</text>
+<text x="430" y="44" text-anchor="end" font-family="monospace" font-size="19" fill="#acb5cf">~/shop</text>
+<path d="M0 72H460" stroke="#31364c"/>
+<rect x="268" y="94" width="164" height="54" rx="20" fill="#d8ccff"/>
+<text x="350" y="129" text-anchor="middle" font-size="26" font-weight="bold" fill="#251754">làm tiếp</text>
+</g>
+<g font-size="22">
+<path d="M60 215l7 7 14-17" stroke="#6de5cd" stroke-width="4" fill="none"/>
+<text x="94" y="222">Đã tạo form đăng nhập</text>
+<text x="60" y="261" fill="#aeb8d4" font-size="18">Việc tiếp theo</text>
+<text x="60" y="289">Thêm chức năng quên mật khẩu</text>
+<rect x="58" y="311" width="404" height="47" rx="10" fill="#412725"/>
+<text x="78" y="342" fill="#ffb58d" font-weight="bold">!　Đã hết hạn mức</text>
+<text x="660" y="222" fill="#71ebd5" font-weight="bold">✓　Đã tiếp quản</text>
+<text x="660" y="261">Mình thấy form đăng nhập rồi.</text>
+<text x="660" y="289">Đang thêm mục quên mật khẩu.</text>
+<rect x="658" y="311" width="404" height="47" rx="10" fill="#123338"/>
+<text x="678" y="342" font-family="monospace" fill="#79edcf" font-size="19">+ ResetPassword.tsx</text>
+</g>
+<text x="560" y="191" text-anchor="middle" font-size="23" font-weight="bold">Iris Arc</text>
+<path d="M489 222H621" stroke="url(#flow)" stroke-width="4"/>
+<path d="M607 210l14 12-14 12" fill="none" stroke="#65ecd6" stroke-width="4"/>
+<circle cy="222" cx="552" r="6" fill="white"><animate attributeName="cx" values="490;615;615" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0;0" dur="2.4s" repeatCount="indefinite"/></circle>
+<text x="560" y="433" text-anchor="middle" font-size="21" fill="#c6cce4">Đã lưu trên máy　·　Iris Arc　/　shop　/　login</text>
+</g></svg>

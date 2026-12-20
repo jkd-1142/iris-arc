@@ -18,7 +18,7 @@ if ($Artifacts) {
  }
 }
 $files=@('.gitignore','.gitattributes','README.md','README.vi.md','LICENSE','NOTICE','THIRD-PARTY.md','README.zh-TW.md','Cargo.toml','Cargo.lock','test-install.ps1','test-install.sh','release-rust.ps1','.github/workflows/native.yml','.github/workflows/install.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
-$web=@('arc.svg','demo.gif','area.svg','index.html','checks.json','install.ps1','install.sh')
+$web=@('arc.svg','handoff-en.svg','handoff-vi.svg','handoff-zh-TW.svg','index.html','checks.json','install.ps1','install.sh')
 $files+=@($web|ForEach-Object {"site/$_"})
 function Assert-PublicFile([string]$Path) {
     $item=Get-Item -LiteralPath $Path

@@ -17,77 +17,61 @@ Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在�
 
 ![Claude Code 建立登入表單後用完額度。在 Codex 輸入 resume，接手密碼重設功能。](site/handoff-zh-TW.svg)
 
-## 從 GitHub Releases 安裝
+## 快速開始
 
-請先安裝 Git。無須 GitHub 帳號或 GitHub CLI。安裝程式會選取合適的版本、驗證 SHA-256，並安裝至目前使用者的目錄。
+需要 Git 和可信任的儲存庫。請先登入要使用的 AI 助手。無需 GitHub 帳號或 GitHub CLI。
 
-Windows 使用者請從開始功能表開啟 PowerShell 安裝。封裝應用程式可能將檔案重新導向自己的 LocalCache。若一般終端機找不到指令，請在該處重新安裝，並用 Get-Command iris-arc 檢查。掛鉤路徑變更時請重新連線。
-
-**Windows x64 · PowerShell**
+**Windows x64** · 從開始功能表開啟 PowerShell
 
 ```powershell
 irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | iex
 ```
 
-**Ubuntu 24.04 / macOS 15 · x64 + ARM64**
+**Linux / macOS** · x64, ARM64 · curl
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-[檢視安裝指令碼](site/install.ps1) · [Shell](site/install.sh) · [GitHub Releases](https://github.com/jkd-1142/iris-arc/releases)
+在專案中執行一次 `iris-arc connect`。在同一個儲存庫開啟另一個助手，輸入 `resume` 即可繼續已儲存的任務。
 
-## 首次連線
+### 交給 AI 助手設定
 
-在 Git 儲存庫中執行一次即可。Iris Arc 支援 Claude Code、Codex 和 Antigravity。
-
-```sh
-iris-arc connect
+```text
+請依照 https://github.com/jkd-1142/iris-arc 上適用於我的作業系統的快速開始指南安裝 Iris Arc。
+先檢查 Git 並閱讀安裝指令碼。
+在此儲存庫執行 iris-arc connect 和 iris-arc doctor，列出變更的檔案及可用的助手。
+請勿提交或推送。
 ```
 
-SQLite 會在本機儲存進度。有多個任務時，請選擇任務 ID。發生衝突時保留原始檔案。
+## 工具
 
-呼叫 AI 可能消耗額度。請勿在提示中輸入金鑰。提交前請檢查掛鉤中的本機路徑。
+將 `login` 換成你的任務 ID。 將 `<goal>` 換成你的任務描述。
 
-<details>
-<summary>其他 CLI 指令與疑難排解</summary>
+| 指令 | 功能 |
+| --- | --- |
+| `iris-arc doctor` | 檢查可用的助手 CLI |
+| `iris-arc connect` | 連線目前的儲存庫 |
+| `iris-arc code "<goal>" --id login --preview` | 預覽新任務 |
+| `iris-arc status --id login` | 查看進度 |
+| `iris-arc plan --id login` | 查看計畫 |
+| `iris-arc via codex "resume" --id login` | 由 Codex 接手 |
+| `iris-arc resume --id login --apply` | 套用已檢閱的變更 |
+| `iris-arc wait --id login` | 等候背景任務 |
+| `iris-arc report --id login` | 查看結果 |
+| `iris-arc cancel --id login` | 要求取消 |
+| `iris-arc resume --id login --retry-cancelled` | 重新開啟已取消的任務 |
 
-### 追蹤與接手
+## 運作方式
 
-```sh
-iris-arc status
-iris-arc resume --id login
-iris-arc via claude "resume"
-```
+1. Iris Arc 將任務 ID 和目前步驟存入本機的 SQLite 資料庫。
+2. 專案掛鉤或助手指示會處理 `resume`。若有多個任務，請選擇一個 ID。
+3. 新助手會使用已儲存的進度與工作檔案。私人聊天記錄仍留在原助手。若狀態為 `unresolved`，請先檢查上一個工作階段。
 
-只有 verified 表示已完成。遇到 stale 時請重新測試。遇到 unresolved 時，請先檢查上次工作階段，再決定是否重試。
+## 效能
 
-### 背景任務
+v2.0.1 執行檔大小為 **3.12–3.35 MiB**。在一台 Windows x64 電腦的小型儲存庫中執行 `iris-arc status --id <id>` 31 次，含程序啟動時間的中位數為 **423 毫秒**。此數據僅涵蓋本機查詢，AI 回應時間依服務提供者而異。
 
-加上 --background 即可在背景執行，用 wait 等待結果，或用 cancel 要求停止。
-
-```sh
-iris-arc resume --id login --background
-iris-arc wait --id login
-```
-
-## 中斷連線
-
-```sh
-iris-arc hooks remove
-iris-arc hosts remove
-```
-
-## 繼續已取消的任務
-
-一般的繼續指令會略過已取消的任務。先檢查計畫，再指定 ID 重新開啟。若結果是 preview，請先確認再使用 --apply。若狀態為 unresolved，請勿直接重送。
-
-```powershell
-iris-arc plan --id sq
-iris-arc resume --id sq --retry-cancelled
-```
-
-</details>
 
 ## 授權條款與致謝
 

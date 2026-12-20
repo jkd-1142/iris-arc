@@ -17,77 +17,62 @@ Mở Codex trong cùng repo đã kết nối và gõ **`làm tiếp`**. Iris Arc
 
 ![Claude Code hết hạn mức khi làm trang đăng nhập. Gõ làm tiếp để Codex tiếp quản phần đặt lại mật khẩu.](site/handoff-vi.svg)
 
-## Cài từ GitHub Releases
+## Bắt đầu nhanh
 
-Cần Git. Không cần tài khoản GitHub hay GitHub CLI. Trình cài chọn đúng kiến trúc, kiểm tra SHA-256 rồi cài cho người dùng hiện tại.
+Cần Git và một repo bạn tin cậy. Đăng nhập các AI muốn dùng. Không cần tài khoản GitHub hay GitHub CLI.
 
-Trên Windows, hãy cài trong PowerShell mở từ Start. Ứng dụng đóng gói có thể chuyển tệp vào LocalCache riêng. Nếu terminal thường không tìm thấy lệnh, chạy lại lệnh cài ở đó và kiểm tra bằng Get-Command iris-arc. Chạy lại iris-arc connect nếu đường dẫn hook thay đổi.
-
-**Windows x64 · PowerShell**
+**Windows x64** · Mở PowerShell từ Start
 
 ```powershell
 irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | iex
 ```
 
-**Ubuntu 24.04 / macOS 15 · x64 + ARM64**
+**Linux / macOS** · x64, ARM64 · curl
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-[Đọc trình cài](site/install.ps1) · [Shell](site/install.sh) · [GitHub Releases](https://github.com/jkd-1142/iris-arc/releases)
+Chạy `iris-arc connect` một lần trong dự án. Mở AI khác trong cùng repo và gõ `làm tiếp` để tiếp quản nhiệm vụ đã lưu.
 
-## Kết nối một lần
+### Để AI cài giúp bạn
 
-Chạy một lần trong repo Git của bạn. Iris Arc hỗ trợ Claude Code, Codex và Antigravity.
-
-```sh
-iris-arc connect
+```text
+Cài Iris Arc từ https://github.com/jkd-1142/iris-arc theo hướng dẫn cho hệ điều hành của tôi.
+Kiểm tra Git và đọc trình cài trước khi chạy.
+Trong repo này, chạy iris-arc connect và iris-arc doctor.
+Báo các tệp đã thay đổi và AI nào khả dụng.
+Không commit hoặc push.
 ```
 
-SQLite lưu tiến độ trên máy. Khi nhiều nhiệm vụ đang mở, chọn ID. Tệp xung đột được giữ nguyên.
+## Công cụ
 
-AI thật có thể tốn hạn mức. Không đưa bí mật vào prompt. Hook có thể chứa đường dẫn cục bộ, hãy kiểm tra trước khi commit.
+Thay `login` bằng ID nhiệm vụ của bạn. Thay `<goal>` bằng yêu cầu của bạn.
 
-<details>
-<summary>Lệnh CLI và cách xử lý sự cố</summary>
+| Lệnh | Chức năng |
+| --- | --- |
+| `iris-arc doctor` | Kiểm tra CLI của các AI |
+| `iris-arc connect` | Kết nối repo hiện tại |
+| `iris-arc code "<goal>" --id login --preview` | Xem trước nhiệm vụ mới |
+| `iris-arc status --id login` | Xem tiến độ |
+| `iris-arc plan --id login` | Đọc kế hoạch |
+| `iris-arc via codex "resume" --id login` | Tiếp quản bằng Codex |
+| `iris-arc resume --id login --apply` | Áp dụng bản đã xem trước |
+| `iris-arc wait --id login` | Đợi tác vụ chạy nền |
+| `iris-arc report --id login` | Xem kết quả |
+| `iris-arc cancel --id login` | Yêu cầu hủy |
+| `iris-arc resume --id login --retry-cancelled` | Mở lại nhiệm vụ đã hủy |
 
-### Theo dõi và tiếp quản
+## Cách hoạt động
 
-```sh
-iris-arc status
-iris-arc resume --id login
-iris-arc via claude "resume"
-```
+1. Iris Arc lưu ID nhiệm vụ và bước đang làm vào SQLite trên máy.
+2. Hook hoặc hướng dẫn trong dự án xử lý câu `làm tiếp`. Nếu có nhiều nhiệm vụ, chọn một ID.
+3. AI mới dùng tiến độ đã lưu và các tệp trong repo. Lịch sử chat riêng vẫn ở AI cũ. Nếu gặp `unresolved`, kiểm tra phiên trước khi thử lại.
 
-Chỉ coi verified là hoàn tất. Khi stale, chạy lại kiểm thử. Khi unresolved, kiểm tra phiên cũ trước khi gửi tiếp.
+## Hiệu năng
 
-### Chạy nền
+Tệp thực thi v2.0.1 có dung lượng **3,12–3,35 MiB**. Trên một máy Windows x64, thời gian trung vị của 31 lần chạy `iris-arc status --id <id>` trong repo nhỏ là **423 ms**, gồm cả khởi động tiến trình. Phép đo chỉ tính truy vấn cục bộ. Thời gian AI trả lời tùy nhà cung cấp.
 
-Thêm --background để chạy nền. Dùng wait để chờ kết quả hoặc cancel để yêu cầu dừng.
-
-```sh
-iris-arc resume --id login --background
-iris-arc wait --id login
-```
-
-## Gỡ kết nối
-
-```sh
-iris-arc hooks remove
-iris-arc hosts remove
-```
-
-## Tiếp tục sau khi hủy
-
-Lệnh làm tiếp thông thường bỏ qua nhiệm vụ đã hủy. Kiểm tra kế hoạch, sau đó chủ động mở lại đúng ID. Nếu kết quả là preview, xem lại trước khi dùng --apply. Không gửi lại yêu cầu unresolved.
-
-```powershell
-iris-arc plan --id sq
-iris-arc resume --id sq --retry-cancelled
-```
-
-</details>
 
 ## Giấy phép và ghi công
 

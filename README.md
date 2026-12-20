@@ -17,77 +17,62 @@ Open Codex in the same connected repository and type **`resume`**. Iris Arc read
 
 ![Claude Code reaches its limit while building a login form. Type resume in Codex to continue with password reset.](site/handoff-en.svg)
 
-## Install from GitHub Releases
+## Quick start
 
-Requires Git. No GitHub account or GitHub CLI needed. The installer selects the architecture, verifies SHA-256 and installs for your account.
+Git and a trusted repository. Sign in to the agents you want to use. No GitHub login or GitHub CLI required.
 
-On Windows install from PowerShell opened via Start. Packaged apps can redirect files to their own LocalCache. If a normal terminal cannot find the command, reinstall there and check Get-Command iris-arc. Reconnect if the hook path changed.
-
-**Windows x64 · PowerShell**
+**Windows x64** · Open PowerShell from Start
 
 ```powershell
 irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | iex
 ```
 
-**Ubuntu 24.04 / macOS 15 · x64 + ARM64**
+**Linux / macOS** · x64, ARM64 · curl
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-[Inspect installers](site/install.ps1) · [Shell](site/install.sh) · [GitHub Releases](https://github.com/jkd-1142/iris-arc/releases)
+Run `iris-arc connect` once in the project. Open another agent in the same repository and type `resume` to continue a saved task.
 
-## Connect once
+### Let your agent set it up
 
-Run this once in your Git repository. Iris Arc works with Claude Code, Codex and Antigravity.
-
-```sh
-iris-arc connect
+```text
+Install Iris Arc from https://github.com/jkd-1142/iris-arc using the Quick start for my OS.
+Check Git and inspect the installer first.
+In this repository run iris-arc connect and iris-arc doctor.
+Tell me which files changed and which agents are available.
+Do not commit or push.
 ```
 
-SQLite keeps progress locally. Choose an ID when several tasks are open. Conflicting files stay untouched.
+## Tools
 
-Live AI calls may consume quota. Keep secrets out of prompts. Check hooks for local paths before committing.
+Replace `login` with your task ID. Use your own task description in place of `<goal>`.
 
-<details>
-<summary>More CLI commands and troubleshooting</summary>
+| Command | What it does |
+| --- | --- |
+| `iris-arc doctor` | Check available agent CLIs |
+| `iris-arc connect` | Connect this repository |
+| `iris-arc code "<goal>" --id login --preview` | Preview a new task |
+| `iris-arc status --id login` | Check progress |
+| `iris-arc plan --id login` | Inspect the plan |
+| `iris-arc via codex "resume" --id login` | Resume with Codex |
+| `iris-arc resume --id login --apply` | Apply a reviewed preview |
+| `iris-arc wait --id login` | Wait for a background task |
+| `iris-arc report --id login` | Show the outcome |
+| `iris-arc cancel --id login` | Request cancellation |
+| `iris-arc resume --id login --retry-cancelled` | Reopen a cancelled task |
 
-### Track and resume
+## How it works
 
-```sh
-iris-arc status
-iris-arc resume --id login
-iris-arc via claude "resume"
-```
+1. Iris Arc records the task ID and current step in SQLite on your machine.
+2. A project hook or agent instruction handles `resume`. If several tasks are open, select one by ID.
+3. The next agent uses the saved task and working files. Private chat history stays with the original agent. If a request is `unresolved`, check the previous session before retrying.
 
-Only verified means complete. Rerun tests for stale results. For unresolved requests, check the previous session before resubmitting.
+## Performance
 
-### Background tasks
+The v2.0.1 binaries range from **3.12 to 3.35 MiB**. On one Windows x64 machine, `iris-arc status --id <id>` took **423 ms** at the median of 31 runs in a small repository, including process startup. This measures local lookup only. AI response time varies by provider.
 
-Use --background to run a task, wait for results or cancel to request a stop.
-
-```sh
-iris-arc resume --id login --background
-iris-arc wait --id login
-```
-
-## Disconnect
-
-```sh
-iris-arc hooks remove
-iris-arc hosts remove
-```
-
-## Resume a cancelled task
-
-Normal resume skips cancelled tasks. Inspect the plan and explicitly reopen the ID. If the result is preview, review it before using --apply. Never resubmit an unresolved request blindly.
-
-```powershell
-iris-arc plan --id sq
-iris-arc resume --id sq --retry-cancelled
-```
-
-</details>
 
 ## License and credits
 

@@ -282,3 +282,44 @@ fn direct_events() {
         assert_eq!(after["generation"], 2);
     }
 }
+#[test]
+fn explicit_reopen() {
+    let r = Repo::new();
+    r.init();
+    r.call(RUN);
+    r.call(&["cancel", "--id", "add"]);
+    let blocked = r.call(&["resume", "--id", "add"]);
+    assert!(blocked["error"]
+        .as_str()
+        .unwrap()
+        .contains("--retry-cancelled"));
+    assert_eq!(
+        r.call(&["resume", "--id", "add", "--retry-cancelled"])["state"],
+        "preview"
+    );
+    assert_eq!(
+        r.call(&["resume", "--id", "add", "--apply"])["state"],
+        "verified"
+    );
+}
+#[test]
+fn hook_diagnostics() {
+    use std::{io::Write, process::Stdio};
+    let r = Repo::new();
+    for (prompt, ok) in [("làm tiếp", true), ("không làm tiếp", false)] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_iris-arc"))
+            .current_dir(&r.root)
+            .env_remove("LOCAL_RESUME_ACTIVE")
+            .args(["hook", "claude", "--diagnose"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let event =
+            serde_json::json!({"cwd":r.root,"hook_event_name":"UserPromptSubmit","prompt":prompt});
+        write!(child.stdin.take().unwrap(), "{}", event).unwrap();
+        let v: Value = serde_json::from_slice(&child.wait_with_output().unwrap().stdout).unwrap();
+        assert_eq!(v["matched"], ok);
+    }
+    assert_eq!(r.call(&["status"]), serde_json::json!([]));
+}

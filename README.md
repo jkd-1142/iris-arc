@@ -3,7 +3,7 @@
 
 [Tiếng Việt](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md)
 
-[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
+[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
 
 </div>
 
@@ -18,6 +18,8 @@ Tiếp tục công việc giữa Claude Code, Codex và Antigravity trong một 
 ## Cài từ GitHub Releases
 
 Cần Git. Không cần tài khoản GitHub hay GitHub CLI. Trình cài chọn đúng kiến trúc, kiểm tra SHA-256 rồi cài cho người dùng hiện tại.
+
+Trên Windows, hãy cài trong PowerShell mở từ Start. Ứng dụng đóng gói có thể chuyển tệp vào LocalCache riêng. Nếu terminal thường không tìm thấy lệnh, chạy lại lệnh cài ở đó và kiểm tra bằng Get-Command iris-arc. Chạy lại iris-arc connect nếu đường dẫn hook thay đổi.
 
 **Windows x64 · PowerShell**
 
@@ -79,7 +81,7 @@ iris-arc wait --id area
 
 | Bài thử mỗi nền tảng | Chiều chuyển giao online | Nền tảng CI | Dịch vụ thường trực |
 |---|---|---|---|
-| 19/19 | 6/6 | 5/5 | 0 |
+| 21/21 | 6/6 | 5/5 | 0 |
 
 Sáu chiều dùng CLI thật với giới hạn cục bộ một lượt đánh giá mỗi host. Không chủ động làm cạn hạn mức tài khoản.
 
@@ -96,3 +98,19 @@ iris-arc hooks remove
 iris-arc hosts remove
 ```
 
+## Tiếp tục sau khi hủy
+
+Lệnh làm tiếp thông thường bỏ qua nhiệm vụ đã hủy. Kiểm tra kế hoạch, sau đó chủ động mở lại đúng ID. Nếu kết quả là preview, xem lại trước khi dùng --apply. Không gửi lại yêu cầu unresolved.
+
+```powershell
+iris-arc plan --id sq
+iris-arc resume --id sq --retry-cancelled
+```
+
+## Chẩn đoán hook Claude
+
+Hook chỉ xử lý sự kiện UserPromptSubmit có cwd trong đúng repo và câu lệnh tiếp tục độc lập. Đầu vào khác sẽ được bỏ qua. Dùng PowerShell 7 để thử mà không thay đổi nhiệm vụ. Đặt IRIS_ARC_HOOK_DEBUG=1 để in lý do bỏ qua vào stderr, không ghi nội dung prompt.
+
+```powershell
+@{hook_event_name="UserPromptSubmit"; cwd=$PWD.Path; prompt="resume"} | ConvertTo-Json -Compress | iris-arc hook claude --diagnose
+```

@@ -59,7 +59,7 @@ fn run(mut a: Args) -> Result<V> {
             return Ok(V::Null);
         }
         "" | "--help" | "help" => {
-            println!("iris-arc doctor | connect | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--test FILE] [--preview] [--background]\niris-arc resume | status | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
+            println!("iris-arc doctor | connect | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--test FILE] [--preview] [--background]\niris-arc resume --id ID --retry-cancelled\niris-arc hook claude --diagnose\niris-arc resume | status | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
             return Ok(V::Null);
         }
         "state-dir" => return Ok(json!(Store::location()?.2)),
@@ -241,9 +241,15 @@ fn run(mut a: Args) -> Result<V> {
     }
     t["worker"] = V::Null;
     if t["unresolved"].is_object() {
+        t["state"] = json!("blocked");
+        t["error"]=json!(format!("Chưa rõ kết quả CLI. Xem iris-arc report --id {} và kiểm tra phiên AI cũ trước khi gửi lại.",s(&t["id"])));
         return Ok(summary(&t));
     }
-    ensure!(t["state"] != "cancelled", "Đã hủy hoặc chưa rõ kết quả CLI");
+    let reopen = t["state"] == "cancelled"
+        && a.at(0) == "resume"
+        && !id.is_empty()
+        && a.has("--retry-cancelled");
+    ensure!(t["state"]!="cancelled"||reopen,"Nhiệm vụ đã hủy. Xem iris-arc plan --id {id}, sau đó chạy iris-arc resume --id {id} --retry-cancelled nếu muốn tiếp tục.");
     if t["state"] == "verified" && cmd != "recheck" {
         return Ok(summary(&t));
     }
@@ -278,7 +284,7 @@ fn run(mut a: Args) -> Result<V> {
         if new {
             old.is_null()
         } else {
-            old["generation"] == t["generation"] && old["state"] != "cancelled"
+            old["generation"] == t["generation"] && (old["state"] != "cancelled" || reopen)
         },
         "ID trùng hoặc trạng thái đã thay đổi"
     );

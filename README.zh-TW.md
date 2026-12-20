@@ -3,7 +3,7 @@
 
 [Tiếng Việt](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md)
 
-[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
+[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
 
 </div>
 
@@ -18,6 +18,8 @@
 ## 從 GitHub Releases 安裝
 
 請先安裝 Git。無須 GitHub 帳號或 GitHub CLI。安裝程式會選取合適的版本、驗證 SHA-256，並安裝至目前使用者的目錄。
+
+Windows 使用者請從開始功能表開啟 PowerShell 安裝。封裝應用程式可能將檔案重新導向自己的 LocalCache。若一般終端機找不到指令，請在該處重新安裝，並用 Get-Command iris-arc 檢查。掛鉤路徑變更時請重新連線。
 
 **Windows x64 · PowerShell**
 
@@ -79,7 +81,7 @@ iris-arc wait --id area
 
 | 每個平台的測試數 | 線上交接方向 | 持續整合平台 | 常駐服務 |
 |---|---|---|---|
-| 19/19 | 6/6 | 5/5 | 0 |
+| 21/21 | 6/6 | 5/5 | 0 |
 
 六個交接方向均使用真實 CLI，每個助手的本機審查額度為一次。測試未刻意耗盡帳戶額度。
 
@@ -96,3 +98,19 @@ iris-arc hooks remove
 iris-arc hosts remove
 ```
 
+## 繼續已取消的任務
+
+一般的繼續指令會略過已取消的任務。先檢查計畫，再指定 ID 重新開啟。若結果是 preview，請先確認再使用 --apply。若狀態為 unresolved，請勿直接重送。
+
+```powershell
+iris-arc plan --id sq
+iris-arc resume --id sq --retry-cancelled
+```
+
+## 診斷 Claude 掛鉤
+
+掛鉤只處理 UserPromptSubmit 事件，cwd 必須位於已連線的儲存庫內，且提示只能包含繼續指令。其他輸入會被略過。以下 PowerShell 7 範例不會變更任務。設定 IRIS_ARC_HOOK_DEBUG=1 可在標準錯誤輸出查看略過原因，不會記錄提示內容。
+
+```powershell
+@{hook_event_name="UserPromptSubmit"; cwd=$PWD.Path; prompt="resume"} | ConvertTo-Json -Compress | iris-arc hook claude --diagnose
+```

@@ -1,10 +1,10 @@
 {
-  "release": "2.0.0",
+  "release": "2.0.1",
   "platform": "Windows x64, Ubuntu 24.04 x64/ARM64, macOS 15 Intel/ARM64",
   "runtime": "Rust",
   "command": "cargo test --release --locked",
-  "tests": 19,
-  "passed": 19,
+  "tests": 21,
+  "passed": 21,
   "failed": 0,
   "skipped": 0,
   "installer": "isolated installation with local download fixtures on five runners",

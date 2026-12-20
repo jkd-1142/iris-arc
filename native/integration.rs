@@ -147,12 +147,23 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
     })
 }
 pub fn hook(a: &Args) -> Result<V> {
+    let diagnostic = a.has("--diagnose");
+    let skip = |why: &str| -> Result<V> {
+        if diagnostic {
+            Ok(json!({"matched":false,"reason":why}))
+        } else {
+            if env::var("IRIS_ARC_HOOK_DEBUG").as_deref() == Ok("1") {
+                eprintln!("Iris Arc hook skipped: {why}")
+            }
+            Ok(V::Null)
+        }
+    };
     if env::var_os("LOCAL_RESUME_ACTIVE").is_some() {
-        return Ok(V::Null);
+        return skip("nested invocation");
     }
     let mut raw = String::new();
     std::io::stdin().take(1_000_000).read_to_string(&mut raw)?;
-    let info: V = serde_json::from_str(&raw)?;
+    let info: V = serde_json::from_str(raw.trim_start_matches(char::from_u32(0xfeff).unwrap()))?;
     let h = a.at(1);
     let agy = h == "agy";
     let ok = if agy {
@@ -169,12 +180,21 @@ pub fn hook(a: &Args) -> Result<V> {
         || (!info["rootConversationId"].is_null()
             && info["rootConversationId"] != info["conversationId"])
     {
-        return Ok(V::Null);
+        return skip("wrong host, event, prompt or subagent");
+    }
+    if s(&info["cwd"]).is_empty() {
+        return skip("missing cwd");
     }
     env::set_current_dir(s(&info["cwd"]))?;
     let root = normal(Path::new(&git(&["rev-parse", "--show-toplevel"])?))?;
+    if diagnostic && a.at(2) == "--diagnose" {
+        return Ok(json!({"matched":true,"dryRun":true,"bindingChecked":false}));
+    }
     if hash(root.to_string_lossy().as_bytes()) != a.at(2) {
-        return Ok(V::Null);
+        return skip("repository mismatch");
+    }
+    if diagnostic {
+        return Ok(json!({"matched":true,"dryRun":true,"bindingChecked":true}));
     }
     let (code, out, _) = capture(
         process(env::current_exe()?)

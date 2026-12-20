@@ -3,7 +3,7 @@
 
 [Tiếng Việt](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md)
 
-[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
+[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
 
 </div>
 
@@ -18,6 +18,8 @@ Continue work across Claude Code, Codex and Antigravity in one Git repository. I
 ## Install from GitHub Releases
 
 Requires Git. No GitHub account or GitHub CLI needed. The installer selects the architecture, verifies SHA-256 and installs for your account.
+
+On Windows install from PowerShell opened via Start. Packaged apps can redirect files to their own LocalCache. If a normal terminal cannot find the command, reinstall there and check Get-Command iris-arc. Reconnect if the hook path changed.
 
 **Windows x64 · PowerShell**
 
@@ -79,7 +81,7 @@ iris-arc wait --id area
 
 | Tests per platform | Live handoff directions | CI platforms | Always-on services |
 |---|---|---|---|
-| 19/19 | 6/6 | 5/5 | 0 |
+| 21/21 | 6/6 | 5/5 | 0 |
 
 Six live CLI handoffs used a local budget of one review per host. No account was deliberately exhausted.
 
@@ -96,3 +98,19 @@ iris-arc hooks remove
 iris-arc hosts remove
 ```
 
+## Resume a cancelled task
+
+Normal resume skips cancelled tasks. Inspect the plan and explicitly reopen the ID. If the result is preview, review it before using --apply. Never resubmit an unresolved request blindly.
+
+```powershell
+iris-arc plan --id sq
+iris-arc resume --id sq --retry-cancelled
+```
+
+## Diagnose Claude hooks
+
+The hook expects UserPromptSubmit, a cwd inside the bound repository and a standalone resume phrase. Other inputs are ignored. Test in PowerShell 7 without changing tasks. Set IRIS_ARC_HOOK_DEBUG=1 for skip reasons on stderr without prompt contents.
+
+```powershell
+@{hook_event_name="UserPromptSubmit"; cwd=$PWD.Path; prompt="resume"} | ConvertTo-Json -Compress | iris-arc hook claude --diagnose
+```

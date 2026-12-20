@@ -17,8 +17,8 @@ if ($Artifacts) {
   'macos-arm64'="$Artifacts/iris-macos-15/iris-arc"
  }
 }
-$files=@('.gitignore','.gitattributes','README.md','README.en.md','README.zh-TW.md','Cargo.toml','Cargo.lock','test-install.ps1','test-install.sh','release-rust.ps1','.github/workflows/native.yml','.github/workflows/install.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
-$web=@('arc.svg','demo.gif','index.html','checks.json','install.ps1','install.sh')
+$files=@('.gitignore','.gitattributes','README.md','README.vi.md','LICENSE','NOTICE','THIRD-PARTY.md','README.zh-TW.md','Cargo.toml','Cargo.lock','test-install.ps1','test-install.sh','release-rust.ps1','.github/workflows/native.yml','.github/workflows/install.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
+$web=@('arc.svg','demo.gif','area.svg','index.html','checks.json','install.ps1','install.sh')
 $files+=@($web|ForEach-Object {"site/$_"})
 function Assert-PublicFile([string]$Path) {
     $item=Get-Item -LiteralPath $Path
@@ -51,5 +51,3 @@ $lines=Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Obje
 Copy-Item -LiteralPath $src -Destination $base -Force
 Copy-Item -LiteralPath site/index.html -Destination $base -Force
 "Website $base/index.html. GitHub assets $stage"
-
-

@@ -1,25 +1,25 @@
 <div align="center">
 <img src="site/arc.svg" alt="Iris Arc" width="100%">
 
-[Tiếng Việt](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md)
+[English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
+[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
-# Đổi AI. Giữ tiến độ.
+# Switch agents. Keep progress.
 
-Tiếp tục công việc giữa Claude Code, Codex và Antigravity trong một repo Git. Iris Arc lưu bước đang làm và kiểm tra lại mã trước khi báo xong.
+Continue work across Claude Code, Codex and Antigravity in one Git repository. Iris Arc saves the current step and checks the code before reporting success.
 
-![Claude Code tạo bản xem trước, Codex tiếp quản và cả hai test đều đạt](site/demo.gif)
+![Claude Code previews a change, Codex resumes and both tests pass](site/demo.gif)
 
-*Mô phỏng chuyển giao bằng CLI*
+*Simulated CLI handoff*
 
-## Cài từ GitHub Releases
+## Install from GitHub Releases
 
-Cần Git. Không cần tài khoản GitHub hay GitHub CLI. Trình cài chọn đúng kiến trúc, kiểm tra SHA-256 rồi cài cho người dùng hiện tại.
+Requires Git. No GitHub account or GitHub CLI needed. The installer selects the architecture, verifies SHA-256 and installs for your account.
 
-Trên Windows, hãy cài trong PowerShell mở từ Start. Ứng dụng đóng gói có thể chuyển tệp vào LocalCache riêng. Nếu terminal thường không tìm thấy lệnh, chạy lại lệnh cài ở đó và kiểm tra bằng Get-Command iris-arc. Chạy lại iris-arc connect nếu đường dẫn hook thay đổi.
+On Windows install from PowerShell opened via Start. Packaged apps can redirect files to their own LocalCache. If a normal terminal cannot find the command, reinstall there and check Get-Command iris-arc. Reconnect if the hook path changed.
 
 **Windows x64 · PowerShell**
 
@@ -33,11 +33,11 @@ irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | 
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-[Đọc trình cài](site/install.ps1) · [Shell](site/install.sh) · [GitHub Releases](https://github.com/jkd-1142/iris-arc/releases)
+[Inspect installers](site/install.ps1) · [Shell](site/install.sh) · [GitHub Releases](https://github.com/jkd-1142/iris-arc/releases)
 
-## Thử trong repo Git trống
+## Try in an empty Git repo
 
-Cần Node.js 24 cho ví dụ JavaScript. Chỉ chạy kiểm thử trong repo tin cậy.
+Use Node.js 24 for this JavaScript example. Run tests only in trusted repositories.
 
 ```sh
 iris-arc code 'area(3,4) => 12; area(8,5) => 40' --id area --preview
@@ -46,7 +46,11 @@ iris-arc resume --id area --apply
 iris-arc report --id area
 ```
 
-## Kết nối một lần
+The preview lists two proposed files. Review them with `plan` before running `--apply`. The report shows `verified` when both tests pass.
+
+![Area task before and after applying changes](site/area.svg)
+
+## Connect once
 
 ```sh
 iris-arc --version
@@ -54,11 +58,11 @@ iris-arc doctor
 iris-arc connect
 ```
 
-**làm tiếp** · Claude Code / Codex / Antigravity
+**resume** · Claude Code / Codex / Antigravity
 
-SQLite lưu tiến độ trên máy. Khi nhiều nhiệm vụ đang mở, chọn ID. Tệp xung đột được giữ nguyên.
+SQLite keeps progress locally. Choose an ID when several tasks are open. Conflicting files stay untouched.
 
-### Theo dõi và tiếp quản
+### Track and resume
 
 ```sh
 iris-arc status
@@ -66,51 +70,59 @@ iris-arc resume --id area
 iris-arc via claude "resume"
 ```
 
-Chỉ coi verified là hoàn tất. Khi stale, chạy lại kiểm thử. Khi unresolved, kiểm tra phiên cũ trước khi gửi tiếp.
+Only verified means complete. Rerun tests for stale results. For unresolved requests, check the previous session before resubmitting.
 
-### Chạy nền
+### Background tasks
 
-Thêm --background để chạy nền. Dùng wait để chờ kết quả hoặc cancel để yêu cầu dừng.
+Use --background to run a task, wait for results or cancel to request a stop.
 
 ```sh
 iris-arc resume --id area --background
 iris-arc wait --id area
 ```
 
-## Kiểm thử
+## Tests
 
-| Bài thử mỗi nền tảng | Chiều chuyển giao online | Nền tảng CI | Dịch vụ thường trực |
+| Tests per platform | Live handoff directions | CI platforms | Always-on services |
 |---|---|---|---|
 | 21/21 | 6/6 | 5/5 | 0 |
 
-Sáu chiều dùng CLI thật với giới hạn cục bộ một lượt đánh giá mỗi host. Không chủ động làm cạn hạn mức tài khoản.
+Six live CLI handoffs used a local budget of one review per host. No account was deliberately exhausted.
 
-AI thật có thể tốn hạn mức. Không đưa bí mật vào prompt. Hook có thể chứa đường dẫn cục bộ, hãy kiểm tra trước khi commit.
+Live AI calls may consume quota. Keep secrets out of prompts. Check hooks for local paths before committing.
 
 ```sh
 cargo test --release --locked
 ```
 
-## Gỡ kết nối
+## Disconnect
 
 ```sh
 iris-arc hooks remove
 iris-arc hosts remove
 ```
 
-## Tiếp tục sau khi hủy
+## Resume a cancelled task
 
-Lệnh làm tiếp thông thường bỏ qua nhiệm vụ đã hủy. Kiểm tra kế hoạch, sau đó chủ động mở lại đúng ID. Nếu kết quả là preview, xem lại trước khi dùng --apply. Không gửi lại yêu cầu unresolved.
+Normal resume skips cancelled tasks. Inspect the plan and explicitly reopen the ID. If the result is preview, review it before using --apply. Never resubmit an unresolved request blindly.
 
 ```powershell
 iris-arc plan --id sq
 iris-arc resume --id sq --retry-cancelled
 ```
 
-## Chẩn đoán hook Claude
+## Diagnose Claude hooks
 
-Hook chỉ xử lý sự kiện UserPromptSubmit có cwd trong đúng repo và câu lệnh tiếp tục độc lập. Đầu vào khác sẽ được bỏ qua. Dùng PowerShell 7 để thử mà không thay đổi nhiệm vụ. Đặt IRIS_ARC_HOOK_DEBUG=1 để in lý do bỏ qua vào stderr, không ghi nội dung prompt.
+The hook expects UserPromptSubmit, a cwd inside the bound repository and a standalone resume phrase. Other inputs are ignored. Test in PowerShell 7 without changing tasks. Set IRIS_ARC_HOOK_DEBUG=1 for skip reasons on stderr without prompt contents.
 
 ```powershell
 @{hook_event_name="UserPromptSubmit"; cwd=$PWD.Path; prompt="resume"} | ConvertTo-Json -Compress | iris-arc hook claude --diagnose
 ```
+
+## License and credits
+
+[Apache License 2.0](LICENSE) · [Notice](NOTICE) · [Third-party credits](THIRD-PARTY.md)
+
+## Author
+
+[JKD-1142](https://github.com/JKD-1142)

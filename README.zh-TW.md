@@ -1,9 +1,9 @@
 <div align="center">
 <img src="site/arc.svg" alt="Iris Arc" width="100%">
 
-[Tiếng Việt](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md)
+[English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
+[![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
@@ -45,6 +45,10 @@ iris-arc plan --id area
 iris-arc resume --id area --apply
 iris-arc report --id area
 ```
+
+預覽會列出兩個預計建立的檔案。請先使用 `plan` 檢查，再執行 `--apply`。兩項測試都通過後，報告會顯示 `verified`。
+
+![套用變更前後的 area 任務](site/area.svg)
 
 ## 首次連線
 
@@ -114,3 +118,11 @@ iris-arc resume --id sq --retry-cancelled
 ```powershell
 @{hook_event_name="UserPromptSubmit"; cwd=$PWD.Path; prompt="resume"} | ConvertTo-Json -Compress | iris-arc hook claude --diagnose
 ```
+
+## 授權條款與致謝
+
+[Apache License 2.0](LICENSE) · [聲明](NOTICE) · [第三方致謝](THIRD-PARTY.md)
+
+## 作者
+
+[JKD-1142](https://github.com/JKD-1142)

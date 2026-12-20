@@ -5,7 +5,7 @@ Iris Arc is a command-line tool that lets Claude Code, Codex and Antigravity pic
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.2-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.3-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
@@ -18,6 +18,15 @@ I built **Iris Arc** so I could pick up where I left off. Give it a try and let 
 Or switch to Claude Code or Antigravity. Open the same connected repository and type **`resume`**. Any of the three can start or continue a saved task.
 
 ![Claude Code builds the login form, Codex adds password reset and Antigravity finishes the email template.](site/handoff-en.svg)
+
+## How Iris Arc keeps context small
+
+Two built-in rules apply automatically. No plugin installation or extra prompt is needed. After upgrading, run `iris-arc connect` again in each existing repository to refresh the project instructions. If the updated instructions make a verified coding task `stale`, run `iris-arc recheck --id login` with your own task ID to verify it again.
+
+- **[Caveman](https://github.com/juliusbrussee/caveman)** — Keep only the context needed for the next step. `status` returns up to 2,000 characters per task, including its state and available test counts. Use `--full` for history and details.
+- **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Look for existing code and tests before editing. Reuse helpers, fix the cause with a small change and avoid unnecessary dependencies.
+
+These are Iris Arc’s own rules inspired by the linked projects. They guide edits and reviews. They do not compress your private chats.
 
 ## Quick start
 
@@ -57,13 +66,17 @@ Replace `login` with your task ID. Use your own task description in place of `<g
 | `iris-arc connect` | Connect this repository |
 | `iris-arc code "<goal>" --id login --preview` | Preview a new task |
 | `iris-arc status --id login` | Check progress |
+| `iris-arc status --id login --full` | Show the detailed task record |
+| `iris-arc skills list` | List built-in and installed skills |
+| `iris-arc skills inspect caveman` | Read the context rule |
+| `iris-arc skills inspect ponytail` | Read the coding rule |
 | `iris-arc plan --id login` | Inspect the plan |
 | `iris-arc roles` | Show assigned roles |
 | `iris-arc roles say "agy lead" --save` | Set Antigravity as project lead |
 | `iris-arc resume --host claude --id login` | Resume a specific task as Claude Code |
 | `iris-arc resume --id login --apply` | Apply a reviewed preview |
 | `iris-arc wait --id login` | Wait for a background task |
-| `iris-arc report --id login` | Show the outcome |
+| `iris-arc report --id login` | Show results and token usage by agent |
 | `iris-arc cancel --id login` | Request cancellation |
 | `iris-arc resume --id login --retry-cancelled` | Reopen a cancelled task |
 
@@ -79,7 +92,9 @@ Switching agents changes who works on the task. To change the project lead, run 
 
 ## Performance
 
-The v2.0.2 binaries range from **3.14 to 3.36 MiB**. On one Windows x64 machine, `iris-arc status --id <id>` took **405 ms** at the median of 31 runs in a small repository, including process startup. This measures local lookup only. AI response time varies by provider.
+The v2.0.3 binaries are **3.14–3.37 MiB**. For one verified Windows task with two tests, `status` returned **193 characters**, compared with 2,263 in v2.0.2. `status --full` returned 1,030. This comparison measures JSON length before reconnecting, not billed tokens.
+
+Token counts come from provider responses. Missing counts appear as `unknown`. Shorter status output does not guarantee a lower bill.
 
 
 ## License and credits

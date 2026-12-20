@@ -5,7 +5,7 @@ Iris Arc là công cụ dòng lệnh giúp Claude Code, Codex và Antigravity ti
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.2-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.3-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
@@ -18,6 +18,15 @@ Vậy là mình viết **Iris Arc** để đổi AI mà vẫn làm tiếp đư�
 Bạn cũng có thể chuyển sang Claude Code hoặc Antigravity. Chỉ cần mở cùng repo đã kết nối và gõ **`làm tiếp`**. Cả ba đều có thể bắt đầu hoặc tiếp quản nhiệm vụ đã lưu.
 
 ![Claude Code tạo form đăng nhập, Codex thêm chức năng quên mật khẩu và Antigravity hoàn thiện email.](site/handoff-vi.svg)
+
+## Cách Iris Arc tiết kiệm token và giữ ngữ cảnh gọn
+
+Hai quy tắc có sẵn luôn bật, không cần cài plugin hay nhắc lại trong prompt. Sau khi nâng cấp, chạy lại `iris-arc connect` trong từng repo cũ để cập nhật hướng dẫn cho AI. Nếu việc cập nhật hướng dẫn khiến nhiệm vụ lập trình đã xác minh chuyển sang `stale`, chạy `iris-arc recheck --id login` với ID thực tế để kiểm tra lại.
+
+- **[Caveman](https://github.com/juliusbrussee/caveman)** — Chỉ giữ thông tin cần cho bước tiếp theo. `status` trả tối đa 2.000 ký tự mỗi nhiệm vụ, gồm trạng thái và số liệu kiểm thử nếu có. Thêm `--full` để xem lịch sử và chi tiết.
+- **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Tìm code và test tương tự trước khi sửa. Ưu tiên dùng lại hàm có sẵn, sửa đúng nguyên nhân và tránh thêm thư viện không cần thiết.
+
+Iris Arc tự triển khai hai nguyên tắc này dựa trên các dự án được liên kết. Chúng hướng dẫn AI khi sửa và review code, không nén lịch sử chat riêng của bạn.
 
 ## Bắt đầu nhanh
 
@@ -57,13 +66,17 @@ Thay `login` bằng ID nhiệm vụ của bạn. Thay `<goal>` bằng yêu cầu
 | `iris-arc connect` | Kết nối repo hiện tại |
 | `iris-arc code "<goal>" --id login --preview` | Xem trước nhiệm vụ mới |
 | `iris-arc status --id login` | Xem tiến độ |
+| `iris-arc status --id login --full` | Xem chi tiết và lịch sử nhiệm vụ |
+| `iris-arc skills list` | Liệt kê skill có sẵn và đã cài |
+| `iris-arc skills inspect caveman` | Xem quy tắc tiết kiệm ngữ cảnh |
+| `iris-arc skills inspect ponytail` | Xem quy tắc viết code gọn |
 | `iris-arc plan --id login` | Đọc kế hoạch |
 | `iris-arc roles` | Xem phân công |
 | `iris-arc roles say "agy lead" --save` | Chọn Antigravity điều phối dự án |
 | `iris-arc resume --host claude --id login` | Tiếp quản theo ID bằng Claude Code |
 | `iris-arc resume --id login --apply` | Áp dụng bản đã xem trước |
 | `iris-arc wait --id login` | Đợi tác vụ chạy nền |
-| `iris-arc report --id login` | Xem kết quả |
+| `iris-arc report --id login` | Xem kết quả và token theo từng AI |
 | `iris-arc cancel --id login` | Yêu cầu hủy |
 | `iris-arc resume --id login --retry-cancelled` | Mở lại nhiệm vụ đã hủy |
 
@@ -79,7 +92,9 @@ Thay `login` bằng ID nhiệm vụ của bạn. Thay `<goal>` bằng yêu cầu
 
 ## Hiệu năng
 
-Tệp thực thi v2.0.2 có dung lượng **3,14–3,36 MiB**. Trên một máy Windows x64, thời gian trung vị của 31 lần chạy `iris-arc status --id <id>` trong repo nhỏ là **405 ms**, gồm cả khởi động tiến trình. Phép đo chỉ tính truy vấn cục bộ. Thời gian AI trả lời tùy nhà cung cấp.
+Tệp thực thi v2.0.3 có dung lượng **3,14–3,37 MiB**. Với cùng một nhiệm vụ đã qua hai kiểm thử trên Windows, `status` trả **193 ký tự**, so với 2.263 ký tự ở v2.0.2. `status --full` trả 1.030 ký tự. Đây là độ dài JSON đo trước khi kết nối lại, không phải số token tính phí.
+
+Số token lấy từ phản hồi của nhà cung cấp. Khi thiếu dữ liệu, Iris Arc ghi `unknown`. Báo cáo ngắn hơn không đảm bảo chi phí giảm tương ứng.
 
 
 ## Giấy phép và ghi công

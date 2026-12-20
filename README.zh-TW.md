@@ -5,7 +5,7 @@ Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在�
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.2-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.3-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
@@ -18,6 +18,15 @@ Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在�
 也可以切換到 Claude Code 或 Antigravity。在同一個已連線的儲存庫輸入 **`resume`**。三個助手都能開始或接手已儲存的任務。
 
 ![Claude Code 建立登入表單，Codex 新增密碼重設功能，Antigravity 完成郵件範本。](site/handoff-zh-TW.svg)
+
+## Iris Arc 如何精簡上下文
+
+兩項內建規則會自動生效，無需安裝外掛或重複提示。升級後，請在既有儲存庫中重新執行 `iris-arc connect` 以更新專案指示。 若更新專案指示後，已驗證的程式開發任務變為 `stale`，請將 `login` 換成任務 ID，再執行 `iris-arc recheck --id login` 重新驗證。
+
+- **[Caveman](https://github.com/juliusbrussee/caveman)** — 只保留下一步需要的資訊。`status` 為每個任務輸出最多 2,000 個字元，包含狀態和可用的測試統計。加上 `--full` 即可查看歷程與細節。
+- **[Ponytail](https://github.com/dietrichgebert/ponytail)** — 先查找現有程式碼和測試，優先重用現有函式，用最小的變更解決根本問題，避免不必要的相依套件。
+
+這兩項規則由 Iris Arc 自行實作，靈感來自上述專案。規則會引導程式碼修改及審查，不會壓縮私人對話。
 
 ## 快速開始
 
@@ -56,13 +65,17 @@ curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install
 | `iris-arc connect` | 連線目前的儲存庫 |
 | `iris-arc code "<goal>" --id login --preview` | 預覽新任務 |
 | `iris-arc status --id login` | 查看進度 |
+| `iris-arc status --id login --full` | 查看任務詳情與歷程 |
+| `iris-arc skills list` | 列出內建與已安裝的技能 |
+| `iris-arc skills inspect caveman` | 查看精簡上下文規則 |
+| `iris-arc skills inspect ponytail` | 查看精簡程式碼規則 |
 | `iris-arc plan --id login` | 查看計畫 |
 | `iris-arc roles` | 查看角色分配 |
 | `iris-arc roles say "agy lead" --save` | 指定 Antigravity 統籌專案 |
 | `iris-arc resume --host claude --id login` | 透過 Claude Code 接手指定任務 |
 | `iris-arc resume --id login --apply` | 套用已檢閱的變更 |
 | `iris-arc wait --id login` | 等候背景任務 |
-| `iris-arc report --id login` | 查看結果 |
+| `iris-arc report --id login` | 查看結果與各助手的 token 用量 |
 | `iris-arc cancel --id login` | 要求取消 |
 | `iris-arc resume --id login --retry-cancelled` | 重新開啟已取消的任務 |
 
@@ -78,7 +91,9 @@ curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install
 
 ## 效能
 
-v2.0.2 執行檔大小為 **3.14–3.36 MiB**。在一台 Windows x64 電腦的小型儲存庫中執行 `iris-arc status --id <id>` 31 次，含程序啟動時間的中位數為 **405 毫秒**。此數據僅涵蓋本機查詢，AI 回應時間依服務提供者而異。
+v2.0.3 執行檔大小為 **3.14–3.37 MiB**。同一個通過兩項測試的 Windows 任務，`status` 從 v2.0.2 的 2,263 個字元縮短為 **193 個字元**。`status --full` 則輸出 1,030 個字元。這是重新連線前的 JSON 長度，並非計費的 token 數。
+
+Token 用量來自服務提供者的回應。缺少資料時會顯示 `unknown`。較短的狀態報告不代表費用一定會降低。
 
 
 ## 授權條款與致謝

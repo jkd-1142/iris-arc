@@ -94,6 +94,16 @@ pub fn capture(
     timeout: u64,
     cancel: impl Fn() -> bool,
 ) -> Result<(i32, String, String)> {
+    capture_child(cmd, input, timeout, cancel, |_| Ok(()))
+}
+pub fn capture_child(
+    start_cmd: &mut Command,
+    body: &str,
+    seconds: u64,
+    check: impl Fn() -> bool,
+    started: impl FnOnce(u32) -> Result<()>,
+) -> Result<(i32, String, String)> {
+    let (cmd, input, timeout, cancel) = (start_cmd, body, seconds, check);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -105,6 +115,11 @@ pub fn capture(
         .stderr(Stdio::piped())
         .spawn()
         .context("Không mở được tiến trình")?;
+    if let Err(e) = started(child.id()) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(e);
+    }
     fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
         std::thread::spawn(move || {
             let mut buf = vec![0; 16384];
@@ -293,7 +308,7 @@ pub struct Store {
     pub project: String,
 }
 impl Store {
-    pub fn open() -> Result<Self> {
+    pub fn location() -> Result<(PathBuf, String, PathBuf)> {
         let root = normal(Path::new(&git(&["rev-parse", "--show-toplevel"])?))?;
         let common = normal(Path::new(&git(&[
             "rev-parse",
@@ -307,6 +322,10 @@ impl Store {
                 .join(".local/state/tasks"),
         );
         let dir = env::current_dir()?.join(base).join(&project);
+        Ok((root, project, dir))
+    }
+    pub fn open() -> Result<Self> {
+        let (root, project, dir) = Self::location()?;
         env::set_current_dir(&root)?;
         fs::create_dir_all(&dir)?;
         #[cfg(unix)]

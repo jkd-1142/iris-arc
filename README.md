@@ -7,7 +7,7 @@
   <p><a href="#install">Cài đặt</a> · <a href="#demo">Demo</a> · <a href="#usage">Lệnh</a> · <a href="#checks">Kiểm thử</a> · <a href="https://jkd1142.site/">Website</a></p>
 </div>
 
-> **Bản thử nghiệm.** Windows x64 đã qua 15 bài kiểm thử Rust. Linux và macOS cần được chạy thử trên máy thật. Chưa xác nhận toàn bộ tính năng v1 hoặc sáu chiều tiếp quản bằng CLI thật trên bản Rust.
+> **Bản thử nghiệm.** Đã chạy 15 bài kiểm thử Rust trên Windows x64, Ubuntu x64 và ARM64, macOS Intel và Apple Silicon. Claude, Codex và Antigravity đã từng xác minh thành công bài sửa số học trực tuyến trong repo tạm trên Windows. Chưa xác nhận toàn bộ tính năng v1 hoặc sáu chiều tiếp quản bằng CLI thật trên bản Rust.
 
 <a id="install"></a>
 ## Cài bằng một lệnh
@@ -20,7 +20,7 @@ Cài Git trước. Hai lệnh dùng máy chủ phát hành [jkd1142.site](https:
 irm https://jkd1142.site/install.ps1 | iex
 ```
 
-**Linux và macOS · x64 hoặc ARM64**
+**Ubuntu 24.04 và macOS 15 · x64 hoặc ARM64**
 
 ```sh
 curl -fsSL https://jkd1142.site/install.sh | sh
@@ -83,7 +83,8 @@ cargo build --release --locked
 cargo test --release --locked
 ```
 
-Tệp thực thi nằm trong `target/release`. [Số liệu](site/checks.json) chỉ đếm bài thử Rust. [CI](.github/workflows/native.yml) cấu hình chạy trên năm nền tảng. Dữ liệu kiểm thử không bao gồm tài khoản thật. Demo web là mô phỏng.
+Tệp thực thi nằm trong `target/release`. [Số liệu](site/checks.json) chỉ đếm bài thử Rust. [CI](.github/workflows/native.yml) cấu hình chạy trên năm nền tảng. Các bài CI chạy offline với fixture. Phép thử online được thực hiện riêng. Demo web là mô phỏng.
+
 
 
 

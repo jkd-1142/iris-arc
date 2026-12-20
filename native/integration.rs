@@ -98,10 +98,19 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
             } else {
                 json!({"hooks":[handler]})
             };
+            let mut migrated = false;
+            if cfg!(windows) && h == "claude" && mode == "install" {
+                let old_rule = json!({"hooks":[{"type":"command","timeout":150,"command":cmd}]});
+                if let Some(slot) = entries.iter_mut().find(|v| **v == old_rule) {
+                    *slot = rule.clone();
+                    migrated = true;
+                }
+            }
             let installed = entries.contains(&rule);
-            let changed = mode != "show" && installed != (mode == "install");
+            let changed = migrated || (mode != "show" && installed != (mode == "install"));
             if changed {
-                if installed {
+                if migrated {
+                } else if installed {
                     entries.retain(|x| x != &rule)
                 } else {
                     ensure!(
@@ -124,7 +133,7 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
                 }
                 stage(file, old, serde_json::to_string_pretty(&config)? + "\n")?;
             }
-            hooks.push(json!({"host":h,"name":file,"changed":changed,"installed":if changed{!installed}else{installed}}))
+            hooks.push(json!({"host":h,"name":file,"changed":changed,"installed":if migrated{true}else if changed{!installed}else{installed}}))
         }
         ensure!(!hooks.is_empty(), "Host sai");
     }
@@ -147,7 +156,10 @@ pub fn hook(a: &Args) -> Result<V> {
     let h = a.at(1);
     let agy = h == "agy";
     let ok = if agy {
-        info["hookEventName"] == "PreInvocation" && phrase(s(&info["lastUserInput"]))
+        info["hookEventName"] == "PreInvocation"
+            && (phrase(s(&info["lastUserInput"]))
+                || env::var("LOCAL_AGY_RESUME_INPUT")
+                    .is_ok_and(|v| phrase(&v) && s(&info["lastUserInput"]) == format!("/plan {v}")))
     } else {
         info["hook_event_name"] == "UserPromptSubmit" && phrase(s(&info["prompt"]))
     };

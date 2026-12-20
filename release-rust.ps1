@@ -1,4 +1,4 @@
-# Run from a clean checkout after building all five release targets.
+param([string]$Artifacts)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $builds=[ordered]@{
@@ -7,6 +7,15 @@ $builds=[ordered]@{
  'linux-arm64'='target/aarch64-unknown-linux-musl/release/relaykit'
  'macos-x64'='target/x86_64-apple-darwin/release/relaykit'
  'macos-arm64'='target/aarch64-apple-darwin/release/relaykit'
+}
+if ($Artifacts) {
+ $builds=[ordered]@{
+  'windows-x64.exe'="$Artifacts/iris-windows-latest/relaykit.exe"
+  'linux-x64'="$Artifacts/iris-ubuntu-latest/relaykit"
+  'linux-arm64'="$Artifacts/iris-ubuntu-24.04-arm/relaykit"
+  'macos-x64'="$Artifacts/iris-macos-15-intel/relaykit"
+  'macos-arm64'="$Artifacts/iris-macos-15/relaykit"
+ }
 }
 $files=@('.gitignore','.gitattributes','README.md','Cargo.toml','Cargo.lock','test-install.ps1','test-install.sh','release-rust.ps1','.github/workflows/native.yml','src/skills/auto-complete/SKILL.md','native/common.rs','native/integration.rs','native/main.rs','native/meta.rs','native/work.rs','native/local.rs','native/review.rs','native/missing.rs','native/tests/workflow.rs')
 $web=@('app.js','index.html','checks.json','style.css','config.js','mark.svg','install.ps1','install.sh')
@@ -45,6 +54,7 @@ $built="$stage.zip"
 Copy-Item -LiteralPath $src -Destination $base -Force
 Copy-Item -LiteralPath $built -Destination $archive -Force
 "Hosting $archive. Source $base/relaykit-source.zip. Files $($files.Count) source and $($lines.Count+1) web."
+
 
 
 

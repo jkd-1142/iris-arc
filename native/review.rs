@@ -13,6 +13,7 @@ pub fn approve(
         return Ok(());
     }
     let native = t["adapter"] != "mock";
+    t["reason"] = json!({"role":role});
     let pin = s(&t["effective"][role]).to_owned();
     let (host, model) = pin.split_once('/').unwrap_or((&pin, ""));
     let snap = snapshot()?;
@@ -22,7 +23,14 @@ pub fn approve(
         prompt["instructions"]=json!("Do not call tools. Review supplied next source and goal only. For reviewer also require passing test evidence. Output one JSON object with approved boolean and exact digest only.");
     }
     let digest = hash(format!("{pin}{}{prompt}", t["id"]));
-    let id = format!("consult-{digest}");
+    let id = format!(
+        "consult-{:03}-{digest}",
+        match role {
+            "implementer" => 1,
+            "designer" => 2,
+            _ => 3,
+        }
+    );
     if t["jobs"][&id]["approved"] == true {
         return Ok(());
     }
@@ -56,6 +64,10 @@ pub fn approve(
     job["state"] = json!("done");
     t["jobs"][&id] = job;
     t["unresolved"] = V::Null;
+    t["reason"] = V::Null;
+    if role == "implementer" && s(&t["from"]).is_empty() {
+        t["proposal"] = json!(id);
+    }
     if role == "reviewer" {
         t["review"] = json!(id)
     }

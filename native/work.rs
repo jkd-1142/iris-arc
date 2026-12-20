@@ -101,6 +101,14 @@ pub fn examples(t: &mut V) -> Result<Vec<V>> {
     Ok(vec![change(&target, &body)?, change(&test, &suite)?])
 }
 fn test(dir: &Path, t: &V, cancel: &impl Fn() -> bool) -> Result<V> {
+    test_worker(dir, t, cancel, None)
+}
+fn test_worker(
+    dir: &Path,
+    t: &V,
+    cancel: &impl Fn() -> bool,
+    store: Option<(&Store, &str)>,
+) -> Result<V> {
     let f = s(&t["test"]);
     let rust = f == "Cargo.toml" || f.is_empty() && dir.join("Cargo.toml").is_file();
     let mut c = if rust {
@@ -118,7 +126,18 @@ fn test(dir: &Path, t: &V, cancel: &impl Fn() -> bool) -> Result<V> {
         }
         c
     };
-    let (code, out, _) = capture(c.current_dir(dir), "", 120, cancel)?;
+    let (code, out, _) = capture_child(c.current_dir(dir), "", 120, cancel, |pid| {
+        if let Some((db, key)) = store {
+            let mut record = db.get(key)?;
+            record["worker"] = json!(pid);
+            db.put(key, &record)?;
+            #[cfg(debug_assertions)]
+            if env::var("TEST_CUT").as_deref() == Ok("test") {
+                std::process::exit(79)
+            }
+        }
+        Ok(())
+    })?;
     let re = regex::Regex::new(if rust {
         r"(?m)^test result: \w+\. (\d+) passed"
     } else {
@@ -151,7 +170,7 @@ fn sandbox() -> Result<tempfile::TempDir> {
     }
     Ok(temp)
 }
-fn infer(t: &V, cancel: &impl Fn() -> bool) -> Result<Vec<V>> {
+fn infer(t: &mut V, cancel: &impl Fn() -> bool) -> Result<Vec<V>> {
     let tmp = sandbox()?;
     let dir = tmp.path();
     ensure!(test(dir, t, cancel)?["code"] != 0, "Test ban đầu không lỗi");
@@ -168,6 +187,8 @@ fn infer(t: &V, cancel: &impl Fn() -> bool) -> Result<Vec<V>> {
         let src = read(&f)?;
         for (from, to) in [
             ("||", "??"),
+            ("||1", "??0"),
+            ("||0", "??1"),
             (" > ", " >= "),
             (" < ", " <= "),
             (" >= ", " > "),
@@ -189,7 +210,17 @@ fn infer(t: &V, cancel: &impl Fn() -> bool) -> Result<Vec<V>> {
                 let mut next = src.clone();
                 next.replace_range(i..i + from.len(), to);
                 fs::write(dir.join(&f), &next)?;
-                if test(dir, t, cancel)?["ok"] == true {
+                let evidence = test(dir, t, cancel)?;
+                if evidence["ok"] != true && t["previous"].is_null() {
+                    t["previous"] = evidence.clone();
+                    let mut history = list(&t["history"]);
+                    history.insert(
+                        history.len().saturating_sub(1),
+                        json!({"state":"failed","result":evidence,"host":t["owner"]}),
+                    );
+                    t["history"] = json!(history);
+                }
+                if evidence["ok"] == true {
                     return Ok(vec![change(&f, &next)?]);
                 }
                 fs::write(dir.join(&f), &src)?;
@@ -315,12 +346,21 @@ pub fn execute(
             None
         };
         let current = json!(old.as_ref().map(hash));
+        if t["kind"] != "code"
+            && t["evidence"].is_object()
+            && !s(&entry["next"]).is_empty()
+            && old
+                .as_ref()
+                .is_some_and(|text| text.contains(s(&entry["next"])))
+        {
+            continue;
+        }
         if current == entry["after"] || (!current.is_null() && current == t["accepted"][f]) {
             continue;
         }
         ensure!(
             current == entry["before"] && t["evidence"].is_null(),
-            "Tệp đã thay đổi, giữ nguyên"
+            "Xung đột. Tệp đã thay đổi, giữ nguyên"
         );
         pending.push((p, old, s(&entry["next"])))
     }
@@ -359,6 +399,10 @@ pub fn execute(
             return Ok("preview");
         }
         review::approve(db, key, t, a, "implementer", &cancel)?;
+        #[cfg(debug_assertions)]
+        if env::var("TEST_CUT").as_deref() == Ok("proposal") {
+            std::process::exit(81)
+        }
         if pending.len() > 1 {
             review::approve(db, key, t, a, "designer", &cancel)?;
             if !s(&t["adapter"]).is_empty() && start["head"].is_string() {
@@ -385,11 +429,11 @@ pub fn execute(
     t["step"] = json!("test");
     db.put(key, t)?;
     #[cfg(debug_assertions)]
-    if env::var("TEST_CUT").as_deref() == Ok("test") {
+    if matches!(env::var("TEST_CUT").as_deref(), Ok("spawn")) {
         std::process::exit(79)
     }
     let snap = snapshot()?;
-    let mut evidence = test(&db.root, t, &cancel)?;
+    let mut evidence = test_worker(&db.root, t, &cancel, Some((db, key)))?;
     ensure!(
         !cancel() && snap == snapshot()?,
         "Đầu vào đã đổi khi chạy test"

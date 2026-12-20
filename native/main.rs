@@ -47,6 +47,7 @@ fn run(mut a: Args) -> Result<V> {
             println!("relaykit doctor | connect | hooks | hosts | roles | skills | memory\nrelaykit run --file FILE --from TEXT --to TEXT --test FILE\nrelaykit code GOAL [--test FILE] [--preview] [--background]\nrelaykit resume | status | report | wait | cancel | recheck [--id ID]\nrelaykit via HOST \"làm tiếp\"");
             return Ok(V::Null);
         }
+        "state-dir" => return Ok(json!(Store::location()?.2)),
         "doctor" => return Ok(doctor()),
         "hook" => return hook(&a),
         "codex" => return standalone(&a),
@@ -69,6 +70,26 @@ fn run(mut a: Args) -> Result<V> {
         _ => {}
     }
     let db = Store::open()?;
+    if cmd == "mock-submit" {
+        let _lock = db.lock()?;
+        let id = a.opt("--id");
+        ensure!(!id.is_empty(), "Thiếu ID");
+        let key = format!("mock-submit:{id}");
+        let mut v = db.get(&key)?;
+        if v.is_null() {
+            v = json!({"external":uid(),"state":"unverified"});
+            db.put(&key, &v)?;
+            #[cfg(debug_assertions)]
+            if env::var("TEST_CUT").as_deref() == Ok("submit") {
+                std::process::exit(80)
+            }
+        } else if v["state"] == "unverified" && a.has("--no-lookup") {
+            return Ok(json!({"state":"unverified"}));
+        }
+        v["state"] = json!("verified");
+        db.put(&key, &v)?;
+        return Ok(v);
+    }
     let host = a.val("--host", "codex");
     ensure!(HOSTS.contains(&host), "Host không hợp lệ");
     match cmd.as_str() {
@@ -137,7 +158,9 @@ fn run(mut a: Args) -> Result<V> {
             ts.retain(|v| v["state"] != "verified" && v["state"] != "cancelled")
         }
         if ts.is_empty() {
-            return Ok(json!({"state":"idle","ask":"Chưa có nhiệm vụ. Hãy mô tả mục tiêu"}));
+            return Ok(
+                json!({"state":"idle","ask":"Chưa có nhiệm vụ. Đọc CHECKPOINT.md nếu có, hoặc mô tả mục tiêu"}),
+            );
         }
         if ts.len() > 1 {
             return Ok(
@@ -149,7 +172,8 @@ fn run(mut a: Args) -> Result<V> {
     let key = format!("task:{}", s(&t["id"]));
     let cancel = format!("cancel:{key}");
     match cmd.as_str() {
-        "status" | "result" => return Ok(summary(&t)),
+        "status" => return Ok(summary(&t)),
+        "result" => return Ok(json!([summary(&t)])),
         "plan" => return Ok(json!({"plan":t["plan"],"state":t["state"]})),
         "report" => {
             return Ok(
@@ -158,6 +182,9 @@ fn run(mut a: Args) -> Result<V> {
         }
         "cancel" => {
             db.put(&cancel, &json!(true))?;
+            if active(n(&t["pid"])) {
+                return Ok(json!({"state":"requested","id":t["id"]}));
+            }
             if !active(n(&t["pid"])) {
                 let _l = db.lock()?;
                 t = db.get(&key)?;
@@ -170,7 +197,11 @@ fn run(mut a: Args) -> Result<V> {
         }
         "wait" => {
             let start = now();
-            while active(n(&t["pid"])) && now() - start < 120000 {
+            let timeout = a.val("--timeout", "120000").parse::<u64>()?;
+            while active(n(&t["pid"])) {
+                if now().saturating_sub(start) >= timeout {
+                    return Ok(json!({"state":"wait-timeout","id":t["id"]}));
+                }
                 std::thread::sleep(std::time::Duration::from_millis(250));
                 t = db.get(&key)?
             }
@@ -181,6 +212,10 @@ fn run(mut a: Args) -> Result<V> {
     if active(n(&t["pid"])) {
         return Ok(json!({"watch":t["id"],"state":"running"}));
     }
+    if active(n(&t["worker"])) {
+        return Ok(json!({"state":"running","watch":t["worker"]}));
+    }
+    t["worker"] = V::Null;
     if t["unresolved"].is_object() {
         return Ok(summary(&t));
     }
@@ -247,6 +282,10 @@ fn run(mut a: Args) -> Result<V> {
     t["pid"] = json!(std::process::id());
     t["state"] = json!("running");
     t["error"] = V::Null;
+    t["history"]
+        .as_array_mut()
+        .context("Thiếu lịch sử")?
+        .push(json!({"at":now(),"host":host,"state":"running"}));
     db.put(&cancel, &json!(false))?;
     db.put(&key, &t)?;
     let cancelled = || db.get(&cancel).map_or(true, |x| x == true);
@@ -254,6 +293,9 @@ fn run(mut a: Args) -> Result<V> {
         Ok(state) => t["state"] = json!(state),
         Err(e) => {
             t["state"] = json!(if cancelled() { "cancelled" } else { "blocked" });
+            if e.to_string().starts_with("Xung đột") {
+                eprintln!("{e}")
+            }
             t["error"] = json!(e.to_string())
         }
     }
@@ -262,7 +304,9 @@ fn run(mut a: Args) -> Result<V> {
     t["history"]
         .as_array_mut()
         .context("Thiếu lịch sử")?
-        .push(ev);
+        .last_mut()
+        .context("Missing run")?
+        .clone_from(&ev);
     db.put(&key, &t)?;
     if t["state"] == "verified"
         && t["baseline"]["code"] != 0
@@ -277,5 +321,9 @@ fn run(mut a: Args) -> Result<V> {
     Ok(summary(&t))
 }
 fn summary(t: &V) -> V {
-    json!({"id":t["id"],"state":t["state"],"evidence":t["evidence"],"worktrees":t["worktrees"],"step":t["step"],"skills":t["skills"],"questions":t["questions"],"notes":t["notes"],"owner":t["owner"],"review":t["review"],"jobs":t["jobs"],"baseline":t["baseline"],"testEvidence":t["testEvidence"],"effective":t["effective"],"changed":list(&t["plan"]).iter().map(|p|&p["file"]).collect::<Vec<_>>(),"usage":t["usage"],"error":t["error"],"pid":t["pid"],"generation":t["generation"],"unresolved":t["unresolved"]})
+    let mut info = json!({"reason":t["reason"],"previous":t["previous"],"proposal":t["proposal"],"builtinSkills":["auto-complete"],"policies":[POLICY],"history":t["history"],"worker":t["worker"],"id":t["id"],"state":t["state"],"worktrees":t["worktrees"],"step":t["step"],"skills":t["skills"],"questions":t["questions"],"notes":t["notes"],"owner":t["owner"],"review":t["review"],"jobs":t["jobs"],"baseline":t["baseline"],"testEvidence":t["testEvidence"],"effective":t["effective"],"changed":list(&t["plan"]).iter().map(|p|&p["file"]).collect::<Vec<_>>(),"usage":t["usage"],"error":t["error"],"pid":t["pid"],"generation":t["generation"],"unresolved":t["unresolved"]});
+    if t["state"] == "verified" {
+        info["evidence"] = t["evidence"].clone();
+    }
+    info
 }

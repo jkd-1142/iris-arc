@@ -38,7 +38,7 @@
 <div><b>3</b><span>Host thử qua lệnh via</span></div>
 <div><b>3</b><span>Hệ điều hành mục tiêu</span></div>
 <div><b>0</b><span>Dịch vụ nền thường trực</span></div></div>
-<details><summary>Phạm vi và cách kiểm chứng</summary><p>Các bài test Rust chạy trên Windows x64 với repo tạm. Đã thử lệnh via và sự kiện hook mô phỏng cho cả ba host. Chưa xác minh CLI trả phí, Linux hay macOS trên máy thật. Demo trên trang là mô phỏng, không gọi tài khoản AI.</p><a href="checks.json">Xem dữ liệu kiểm thử ↗</a></details></section>
+<details><summary>Phạm vi và cách kiểm chứng</summary><p>15 bài Rust chạy trên mỗi máy CI Windows x64, Ubuntu x64 và ARM64, macOS Intel và Apple Silicon. Trên Windows, mỗi CLI đã qua ít nhất một bài sửa số học online. Chưa xác minh đủ sáu chiều chuyển phiên online. Demo trên trang là mô phỏng, không gọi tài khoản AI.</p><a href="checks.json">Xem dữ liệu kiểm thử ↗</a></details></section>
 <section id="features" class="wrap section"><div class="eyebrow">01 &nbsp; / &nbsp; TÍNH NĂNG</div><h2>Từ lúc ngắt đến khi test đạt</h2>
 <div class="features">
 <article><code>01 / SAVE</code><h3>Lưu điểm tiếp tục</h3><p>SQLite lưu nhiệm vụ, bước đang chạy và mã băm tệp trên máy bạn. Nhiều việc cùng mở? Chọn đúng ID để tiếp tục.</p></article>
@@ -52,7 +52,7 @@
 <p>Bản thử nghiệm Rust · cần Git. Chọn lệnh theo hệ điều hành. Trình cài kiểm tra SHA-256 và cài vào thư mục cá nhân.</p>
 <h3>Windows x64 · PowerShell</h3>
 <div class="commands"><div><code>irm https://jkd1142.site/install.ps1 | iex</code><button>Sao chép</button></div></div>
-<h3>Linux và macOS · x64 hoặc ARM64</h3>
+<h3>Ubuntu 24.04 và macOS 15 · x64 hoặc ARM64</h3>
 <div class="commands"><div><code>curl -fsSL https://jkd1142.site/install.sh | sh</code><button>Sao chép</button></div></div>
 <p class="requirements">Cần curl và sha256sum hoặc shasum trên Unix. Cài Node.js 24 để chạy test JavaScript, hoặc Cargo để kiểm thử Rust. Chỉ chạy mã trong repo bạn tin cậy.</p>
 <details><summary>Kiểm tra môi trường và kết nối repo</summary>
@@ -65,6 +65,7 @@
 </section></main>
 <footer><div class="wrap"><a class="brand" href="#top"><img src="mark.svg" width="28" height="28" alt="">Iris Arc</a><a href="SHA256SUMS.txt">SHA-256</a><a href="#top">Đầu trang ↑</a></div></footer>
 </body></html>
+
 
 
 

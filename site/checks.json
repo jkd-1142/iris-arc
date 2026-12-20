@@ -1,10 +1,10 @@
 {
-  "release": "2.0.0-rc.1",
+  "release": "2.0.0",
   "platform": "Windows x64, Ubuntu 24.04 x64/ARM64, macOS 15 Intel/ARM64",
   "runtime": "Rust",
   "command": "cargo test --release --locked",
-  "tests": 17,
-  "passed": 17,
+  "tests": 19,
+  "passed": 19,
   "failed": 0,
   "skipped": 0,
   "installer": "isolated installation with local download fixtures on five runners",
@@ -14,6 +14,5 @@
     "agy"
   ],
   "nativeUnix": "passed on GitHub-hosted runners",
-  "liveAI": "Windows arithmetic smoke tests passed separately on Claude, Codex and Antigravity. No live handoff matrix."
+  "liveAI": "Six live CLI directions using one local review per host. No provider exhaustion."
 }
-

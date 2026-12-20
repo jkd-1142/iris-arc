@@ -33,7 +33,7 @@ jobs:
         with:
           name: iris-${{ matrix.os }}
           path: |
-            target/release/relaykit
-            target/release/relaykit.exe
+            target/release/iris-arc
+            target/release/iris-arc.exe
           if-no-files-found: error
           retention-days: 3

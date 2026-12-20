@@ -55,11 +55,11 @@ fn run(mut a: Args) -> Result<V> {
     }
     match cmd.as_str() {
         "--version" | "-V" => {
-            println!("relaykit {}", env!("CARGO_PKG_VERSION"));
+            println!("iris-arc {}", env!("CARGO_PKG_VERSION"));
             return Ok(V::Null);
         }
         "" | "--help" | "help" => {
-            println!("relaykit doctor | connect | hooks | hosts | roles | skills | memory\nrelaykit run --file FILE --from TEXT --to TEXT --test FILE\nrelaykit code GOAL [--test FILE] [--preview] [--background]\nrelaykit resume | status | report | wait | cancel | recheck [--id ID]\nrelaykit via HOST \"làm tiếp\"");
+            println!("iris-arc doctor | connect | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--test FILE] [--preview] [--background]\niris-arc resume | status | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
             return Ok(V::Null);
         }
         "state-dir" => return Ok(json!(Store::location()?.2)),
@@ -157,6 +157,9 @@ fn run(mut a: Args) -> Result<V> {
         json!({"id":uid,"kind":if cmd=="run"&&a.opt("--from").is_empty()&&a.opt("--adapter").is_empty(){"code"}else{&cmd},"goal":goal,"state":"pending","step":"edit","root":db.root,"project":db.project,"target":a.opt("--file"),"test":a.opt("--test"),"from":a.opt("--from"),"to":a.opt("--to"),"extra":serde_json::from_str::<V>(a.val("--extra","[]"))?,"roles":a.json("--roles")?,"adapter":a.opt("--adapter"),"failed":a.opt("--failed"),"risk":a.opt("--risk"),"prices":a.json("--prices")?,"routing":a.has("--route"),"scope":a.val("--scope",a.opt("--file")),"engine":a.opt("--engine"),"model":a.opt("--model"),"port":a.val("--port",if a.opt("--engine")=="ollama"{"11434"}else{"8080"}),"regression":a.has("--regression"),"history":[],"initial":snapshot()?})
     } else {
         let mut ts = db.tasks()?;
+        for t in &mut ts {
+            legacy(t)
+        }
         ts.retain(|t| id.is_empty() || t["id"] == id);
         if ts.iter().any(|t| t["state"] == "verified") {
             let snap = snapshot()?;
@@ -415,4 +418,51 @@ fn token_overflow() {
     ] {
         assert_eq!(total(&[v]), "unknown")
     }
+}
+fn legacy(t: &mut V) {
+    if t["test"].is_null() && t["tests"].is_array() {
+        t["test"] = json!(list(&t["tests"])
+            .iter()
+            .filter_map(V::as_str)
+            .collect::<Vec<_>>()
+            .join(","))
+    }
+    if t["scope"].is_array() {
+        t["scope"] = json!(list(&t["scope"])
+            .iter()
+            .filter_map(V::as_str)
+            .collect::<Vec<_>>()
+            .join(","))
+    }
+    if t["port"].is_number() {
+        t["port"] = json!(t["port"].to_string())
+    }
+    if t["history"].is_null() {
+        t["history"] = json!([])
+    }
+    if t["unresolved"].is_null() {
+        if let Some(job) = t["jobs"]
+            .as_object()
+            .into_iter()
+            .flat_map(|j| j.values())
+            .find(|j| {
+                j["approved"].is_null()
+                    && matches!(s(&j["state"]), "unverified" | "running" | "submitted")
+            })
+            .cloned()
+        {
+            t["unresolved"] = job;
+        }
+    }
+}
+#[test]
+fn old_sessions() {
+    let mut t = json!({"tests":["a.mjs","b.mjs"],"scope":["src/"],"port":11434,"jobs":{"a":{"state":"unverified","id":"first"}}});
+    legacy(&mut t);
+    assert_eq!(t["test"], "a.mjs,b.mjs");
+    assert_eq!(t["unresolved"]["id"], "first");
+    assert_eq!(t["port"], "11434");
+    let before = t.clone();
+    legacy(&mut t);
+    assert_eq!(t, before)
 }

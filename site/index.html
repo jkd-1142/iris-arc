@@ -1,72 +1,88 @@
-<!doctype html>
-<html lang="vi">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Iris Arc lưu tiến độ lập trình trong repo Git, chuyển nhiệm vụ giữa Claude Code, Codex và Antigravity và kiểm tra lại bằng test.">
-<meta name="theme-color" content="#101318">
-<title>Iris Arc — Tiếp tục lập trình giữa 3 AI</title>
-<link rel="canonical" href="https://jkd1142.site/">
-<link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<script defer src="config.js"></script><script defer src="app.js"></script>
-</head>
-<body>
-<header><nav class="wrap"><a href="#top" class="brand"><img alt="" src="mark.svg" width="34" height="34">Iris Arc</a>
-<div class="links"><a href="#features">Tính năng</a><a href="#demo">Demo</a><a href="#tests">Kiểm thử</a><a href="#install">Cài đặt</a></div>
-<div class="actions"><a id="github" hidden target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 .6a11.6 11.6 0 0 0-3.7 22.6c.6.1.8-.2.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.3-1.4-1.7-1.4-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.7 1.3 3.5 1 .1-.7.4-1.2.7-1.5-2.6-.3-5.4-1.3-5.4-5.8 0-1.3.5-2.3 1.2-3.2-.1-.3-.5-1.5.2-3.2 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.2-1.5 3.2-1.2 3.2-1.2.7 1.7.3 2.9.2 3.2.8.9 1.2 1.9 1.2 3.2 0 4.5-2.8 5.5-5.4 5.8.5.4.8 1.1.8 2.2v3.1c0 .4.2.7.8.6A11.6 11.6 0 0 0 12 .6Z"/></svg> GitHub <span id="stars" hidden></span></a>
-<button id="theme" aria-label="Đổi giao diện sáng tối">☼</button><a class="btn small" href="#install">Bắt đầu ↗</a></div></nav></header>
-<main id="top">
-<div class="hero"><div class="wrap split">
-<div class="intro"><div class="eyebrow"><i></i> RELAYKIT &nbsp;/&nbsp; Rust 2.0.0-rc.1</div>
-<h1>Đổi AI.<br><em>Giữ tiến độ.</em></h1>
-<p>Khi phiên lập trình bị ngắt, gõ <strong>“làm tiếp”</strong>. Iris Arc tìm nhiệm vụ trong repo Git, giữ phần bạn đã sửa và chạy lại kiểm thử trước khi báo xong.</p>
-<div class="ctas"><a class="btn" href="#install">Cài Iris Arc <span>↓</span></a><a href="#demo" class="ghost">▷ &nbsp; Xem demo</a></div>
-<small>Windows &nbsp; · &nbsp; Linux &nbsp; · &nbsp; macOS &nbsp; · &nbsp; Git</small></div>
-<section class="console" id="demo" aria-label="Mô phỏng tiếp quản">
-<div class="bar"><div class="dots"><b></b><b></b><b></b></div>relaykit / demo <span> MÔ PHỎNG </span></div>
-<div class="flow"><div><span class="avatar claude">✳</span>Claude Code</div>
-<div class="track"><span>checkpoint</span><div></div></div><div><span id="avatar" class="avatar">›_</span><span id="owner">Codex</span></div></div>
-<div class="terminal" aria-live="polite"><div><span class="muted">01</span> <span class="orange">Claude</span> &nbsp; Đã sửa limit.mjs</div>
-<div><span class="muted">02</span> <span class="minus">− n || 1</span> &nbsp; <span class="green">+ n ?? 1</span></div>
-<div><span class="muted">03</span> <span class="muted">Phiên bị ngắt sau khi ghi tệp.</span></div>
-<div id="output"><span class="green">❯</span> làm tiếp <b class="cursor"></b></div></div>
-<div class="controls"><select id="target" aria-label="Chọn AI tiếp quản"><option>Codex</option><option>Antigravity</option></select><button id="play">▶ &nbsp; Chạy demo</button></div>
-</section></div></div>
-<section id="tests" class="wrap"><div class="metrics">
-<div><b id="count">—</b><span>Kiểm thử offline</span></div>
-<div><b>3</b><span>Host thử qua lệnh via</span></div>
-<div><b>3</b><span>Hệ điều hành mục tiêu</span></div>
-<div><b>0</b><span>Dịch vụ nền thường trực</span></div></div>
-<details><summary>Phạm vi và cách kiểm chứng</summary><p>17 bài Rust chạy trên mỗi máy CI Windows x64, Ubuntu x64 và ARM64, macOS Intel và Apple Silicon. Trên Windows, mỗi CLI đã qua ít nhất một bài sửa số học online. Chưa xác minh đủ sáu chiều chuyển phiên online. Demo trên trang là mô phỏng, không gọi tài khoản AI.</p><a href="checks.json">Xem dữ liệu kiểm thử ↗</a></details></section>
-<section id="features" class="wrap section"><div class="eyebrow">01 &nbsp; / &nbsp; TÍNH NĂNG</div><h2>Từ lúc ngắt đến khi test đạt</h2>
-<div class="features">
-<article><code>01 / SAVE</code><h3>Lưu điểm tiếp tục</h3><p>SQLite lưu nhiệm vụ, bước đang chạy và mã băm tệp trên máy bạn. Nhiều việc cùng mở? Chọn đúng ID để tiếp tục.</p></article>
-<article><code>02 / RESUME</code><h3>Đổi công cụ giữa chừng</h3><p>Claude Code, Codex và Antigravity cùng đọc trạng thái qua Iris Arc. Không cần sao chép cả lịch sử trò chuyện.</p></article>
-<article><code>03 / VERIFY</code><h3>Kiểm tra trước khi báo xong</h3><p>Chạy lại test trên mã đã ghi. Nếu nội dung đã thay đổi, bằng chứng cũ hết hiệu lực và công cụ kiểm tra lại.</p></article>
-<article><code>04 / PROTECT</code><h3>Giữ phần sửa tay</h3><p>Khi bản sửa xung đột với nội dung hiện tại, nhiệm vụ dừng để bạn xem lại. Tệp đã đúng được giữ nguyên.</p></article>
-<article><code>05 / LOCAL</code><h3>Thử nghiệm offline</h3><p>Tạo hàm JavaScript từ ví dụ đầu vào và đầu ra. Chạy thử trong repo riêng mà không cần tài khoản AI.</p></article>
-<article><code>06 / RUN</code><h3>Chạy nền từ dòng lệnh</h3><p>Thêm <code>--background</code> để nhận ID và tiếp tục làm việc. Tiến trình con tự thoát khi hoàn tất.</p></article>
-</div></section>
-<section class="wrap section" id="install"><div class="eyebrow">02 &nbsp; / &nbsp; CÀI ĐẶT</div><h2>Cài bằng một lệnh</h2>
-<p>Bản thử nghiệm Rust · cần Git. Chọn lệnh theo hệ điều hành. Trình cài kiểm tra SHA-256 và cài vào thư mục cá nhân.</p>
-<h3>Windows x64 · PowerShell</h3>
-<div class="commands"><div><code>irm https://jkd1142.site/install.ps1 | iex</code><button>Sao chép</button></div></div>
-<h3>Ubuntu 24.04 và macOS 15 · x64 hoặc ARM64</h3>
-<div class="commands"><div><code>curl -fsSL https://jkd1142.site/install.sh | sh</code><button>Sao chép</button></div></div>
-<p class="requirements">Cần curl và sha256sum hoặc shasum trên Unix. Cài Node.js 24 để chạy test JavaScript, hoặc Cargo để kiểm thử Rust. Chỉ chạy mã trong repo bạn tin cậy.</p>
-<details><summary>Kiểm tra môi trường và kết nối repo</summary>
-<p>Kiểm tra bằng <code>git --version</code>. Sau khi cài, chạy <code>relaykit --version</code>. Trong repo Git bạn tin cậy, kiểm tra các CLI rồi kết nối một lần.</p>
-<div class="commands"><div><code>relaykit doctor</code><button>Sao chép</button></div>
-<div><code>relaykit connect</code><button>Sao chép</button></div></div></details>
-<details><summary>Tải mã nguồn và kiểm tra trình cài</summary><p><a href="relaykit-source.zip">Mã nguồn Rust ↓</a> · <a href="install.ps1">PowerShell</a> · <a href="install.sh">Shell</a></p></details>
-<details><summary>Cần tài khoản hoặc hạn mức AI không?</summary><p>Cài đặt và demo offline không gọi AI. Khi chọn CLI thật, bạn cần đăng nhập và có hạn mức của nhà cung cấp. Dữ liệu được chuyển cho CLI tùy theo nhiệm vụ. Chỉ kết nối repo đáng tin cậy.</p></details>
-<details><summary>Đã có nhiệm vụ dở, làm sao tiếp quản?</summary><p>Chạy <code>relaykit status</code> rồi <code>relaykit resume</code>. Lệnh <code>via</code> tiếp quản cục bộ. Gọi model cần quyền riêng.</p></details>
-</section></main>
-<footer><div class="wrap"><a class="brand" href="#top"><img src="mark.svg" width="28" height="28" alt="">Iris Arc</a><a href="SHA256SUMS.txt">SHA-256</a><a href="#top">Đầu trang ↑</a></div></footer>
-</body></html>
-
-
-
-
-
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Iris Arc · Claude Code / Codex / Antigravity</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2212%22%20fill%3D%22%23bcf86a%22%2F%3E%3Cpath%20d%3D%22M10%2011h15l6%206-6%206H10m20%206H15l-6-6%206-6%22%20stroke%3D%22%23111816%22%20stroke-width%3D%223.7%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%3C%2Fsvg%3E%0D%0A"><style>*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#101318;--panel:#161a20;--ink:#f3f6f9;--sub:#adb6c2;--line:#2b323b;--leaf:#bcf86a;--accent:var(--leaf);--grid:#9eacbe0a;--glow:#99ee5310}
+:root.light{color-scheme:light;--bg:#f7f9f5;--panel:#fff;--ink:#131d19;--sub:#4d5e57;--accent:#397809;--line:#d7e1d8;--grid:#325d3710;--glow:#98e14a24}
+html{scroll-behavior:smooth;scroll-padding-top:86px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Segoe UI",Arial,sans-serif}
+.wrap{width:min(1160px,90%);margin:auto}
+a{color:inherit;text-decoration:none}button,select{cursor:pointer;font:inherit;color:inherit;background:none;border:0}
+a:hover,button:hover,summary:hover{color:var(--accent)}
+:focus-visible{outline:3px solid #6fb5ff;outline-offset:5px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav,.actions,.links,.brand,.ctas,.btn,.ghost,#github:not([hidden]),footer .wrap{display:flex;align-items:center;gap:18px}
+nav,footer .wrap{justify-content:space-between;height:76px}
+.brand{font-size:22px;letter-spacing:-1px;font-weight:750;gap:10px}
+.links{gap:32px;color:var(--sub);font-size:14px;font-weight:500}
+#github:not([hidden]){gap:6px;font-size:14px}#stars{color:var(--accent)}
+#theme{font-size:25px;line-height:1;padding:6px}
+.btn,.ghost{padding:13px 21px;line-height:1.45;font-weight:650;border-radius:9px;justify-content:center;transition:transform .2s}
+.btn{color:#13230a;background:var(--leaf);border:1px solid transparent}
+.btn:hover{color:#13230a;background:#d4ff99;transform:translateY(-2px)}
+.ghost{border:1px solid var(--line);background:var(--panel)}.small{font-size:14px;padding:9px 16px}
+.hero{background:radial-gradient(ellipse 48% 85% at 76% 50%,var(--glow),transparent),linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:auto,48px 48px,48px 48px}
+.split{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(66px,8vw,112px) 0}
+.eyebrow,code,.console,.metrics b{font-family:Consolas,"Courier New",monospace}
+.eyebrow,article>code{color:var(--accent);font-size:13px;font-weight:bold;letter-spacing:1.6px}
+i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px var(--accent);margin-right:7px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(58px,6.25vw,90px);letter-spacing:-.065em;line-height:1.12;margin:22px 0 24px;font-weight:750}
+em{color:var(--accent);font-style:normal}
+p,small,footer,details,.metrics div>span{color:var(--sub)}
+.intro p,#install>p{font-size:18px;max-width:490px}
+strong{color:var(--ink)}
+.ctas{flex-wrap:wrap;gap:12px;margin:31px 0 16px}
+.console{background:#0c0f13;color:#ecf3f5;border:1px solid #384247;border-radius:18px;overflow:hidden;box-shadow:0 28px 60px #0003;min-width:0;font-size:14px}
+.bar,.controls,.flow,.commands>div{display:flex;align-items:center;justify-content:space-between}
+.bar{border-bottom:1px solid #2a3036;background:#191e23;padding:14px 20px;font-size:12px;color:#abb6c3}
+.bar>span{font-size:10px;letter-spacing:1px}
+.dots{display:flex;gap:6px}.dots b{background:#f48077;border-radius:50%;width:10px;height:10px}.dots b+b{background:#eac36a}.dots b:last-child{background:#8acc78}
+.flow{padding:30px 9%;border-bottom:1px dashed #303841;background:radial-gradient(#ffffff10 1px,transparent 1px) 0 0/13px 13px}
+.flow>div{text-align:center;font:600 14px "Segoe UI",sans-serif;min-width:96px}
+.avatar{font:700 28px/54px Consolas,monospace;display:block;width:56px;margin:0 auto 11px;background:#242d3b;border-radius:15px;color:#a9d1ff;border:1px solid #425670}
+.claude{color:#ffaf81;background:#35241e;border-color:#67402b;font-size:35px}
+.flow .track{flex:1;min-width:0;color:#9eacba;font:11px Consolas,monospace;position:relative;top:-20px}
+.track div{height:1px;border-top:1px dashed #82af4e;margin:8px 0;position:relative}
+.track div:after{content:"›";color:var(--leaf);font-size:22px;position:absolute;top:-15px;right:0}
+.running .track div:before{content:"";position:absolute;top:-4px;width:7px;height:7px;border-radius:50%;background:var(--leaf);animation:move .9s linear infinite;box-shadow:0 0 12px #bafe63}
+@keyframes move{from{left:0}to{left:96%}}
+.terminal{padding:21px 6% 15px;line-height:2;min-height:210px}
+.muted{color:#9aa5b3}.orange{color:#ffaf81}.minus{color:#fa9292}.green,.controls button{color:var(--leaf)}
+#output{margin-top:10px}.cursor{display:inline-block;width:8px;height:15px;vertical-align:middle;background:var(--leaf)}
+.controls{border-top:1px solid #272e37;padding:14px 6%;font:600 14px "Segoe UI",Arial,sans-serif}
+.controls select{background:#1d242b;border-radius:6px;padding:7px 11px;color:#ddd}
+.controls button:disabled{opacity:.6}
+.metrics{border-block:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:32px 0}
+.metrics div{text-align:center;padding:4px 12px}.metrics div+div{border-left:1px solid var(--line)}
+.metrics b{font-size:40px;letter-spacing:-2px;line-height:1.25;display:block}.metrics b span{color:var(--accent)}
+.metrics div>span{display:block;font-size:14px;margin-top:6px}
+details{font-size:14px;margin:14px 0}summary{cursor:pointer}details p{max-width:800px;margin:10px 0}details a{color:var(--accent)}
+.section{padding:83px 0 38px}h2{font-size:clamp(32px,4vw,50px);letter-spacing:-.05em;margin:12px 0 32px;line-height:1.23}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+article,.commands{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px}
+h3{margin:20px 0 8px;font-size:21px;letter-spacing:-.5px}
+#install>p{max-width:680px}.commands{max-width:810px;margin:30px 0;padding:0 20px}
+.commands>div{padding:17px 0;gap:12px}.commands>div+div{border-top:1px solid var(--line)}
+.commands button{font-size:14px;color:var(--accent);white-space:nowrap}code{overflow-wrap:anywhere}
+footer{margin-top:56px;border-top:1px solid var(--line);font-size:14px}footer .brand{font-size:18px}
+@media(max-width:950px){.links{display:none}.split{grid-template-columns:1fr;gap:48px;max-width:630px}.intro p{max-width:580px}.features{grid-template-columns:1fr 1fr}.metrics{grid-template-columns:1fr 1fr;gap:24px 0}.metrics div:nth-child(3){border:0}}
+@media(max-width:600px){nav{height:64px}.brand{font-size:19px}.actions{gap:6px}.actions:has(#github:not([hidden])) .small{display:none}.split{padding:54px 0}.intro p{font-size:16px}.features{grid-template-columns:1fr}.flow{padding:25px 3%}.flow>div{min-width:88px;font-size:12px}.console{font-size:12px}.terminal{padding:17px 4%;min-height:182px}.metrics b{font-size:31px}.section{padding:54px 0 18px}.btn,.ghost{padding:12px 14px;font-size:14px}.small{padding:8px 10px}.commands{font-size:13px;padding:0 12px}.bar{padding:12px}.ctas{gap:9px}footer .wrap{gap:8px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+#install .requirements{font-size:15px;margin-bottom:24px}.requirements a{color:var(--accent);text-decoration:underline;text-underline-offset:4px}.commands code{min-width:0}.commands button{min-height:42px}
+header select{background:var(--bg,#111827);color:#bcf86a;border:1px solid #6e7878;border-radius:9px;padding:7px} .commands code{overflow-wrap:anywhere;white-space:pre-wrap}nav .brand{white-space:nowrap} .links{gap:16px} @media(max-width:760px){nav .links{display:none}nav .actions{gap:6px}nav .brand{font-size:16px}nav .brand img{width:24px}nav a#github{font-size:13px}nav{gap:5px}}</style></head><body><div id="root"></div><script>const langs=[["vi","Đổi AI.","Giữ tiến độ.","Tiếp tục công việc giữa Claude Code, Codex và Antigravity trong một repo Git. Iris Arc lưu bước đang làm và kiểm tra lại mã trước khi báo xong.","Cài đặt","Chạy demo","Mô phỏng","Phiên bị ngắt sau khi ghi tệp","làm tiếp","tiếp quản","đã đạt","Bài thử mỗi nền tảng","Chiều chuyển giao online","Nền tảng CI","Dịch vụ thường trực","Cài từ GitHub Releases","Cần Git và GitHub CLI đã đăng nhập có quyền đọc repo riêng tư. Trình cài tải đúng kiến trúc, kiểm tra SHA-256 rồi cài cho người dùng hiện tại. Mở lại terminal sau khi cài.","Sao chép","Đã chép","Thử trong repo Git trống","Cần Node.js 24 cho ví dụ JavaScript. Chỉ chạy kiểm thử trong repo tin cậy.","Kết nối một lần","Theo dõi và tiếp quản","Chạy nền","Giữ phần sửa tay","SQLite lưu tiến độ trên máy. Khi nhiều nhiệm vụ đang mở, chọn ID. Tệp xung đột được giữ nguyên.","Thêm --background để chạy nền. Dùng wait để chờ kết quả hoặc cancel để yêu cầu dừng.","Chỉ coi verified là hoàn tất. Khi stale, chạy lại kiểm thử. Khi unresolved, kiểm tra phiên cũ trước khi gửi tiếp.","Sáu chiều dùng CLI thật với giới hạn cục bộ một lượt đánh giá mỗi host. Không chủ động làm cạn hạn mức tài khoản.","Kiểm thử","AI thật có thể tốn hạn mức. Không đưa bí mật vào prompt. Hook có thể chứa đường dẫn cục bộ, hãy kiểm tra trước khi commit.","Đọc trình cài","Gỡ kết nối"],["en","Switch agents.","Keep progress.","Continue work across Claude Code, Codex and Antigravity in one Git repository. Iris Arc saves the current step and checks the code before reporting success.","Install","Run demo","Simulation","Session interrupted after writing a file","resume","takes over","passed","Tests per platform","Live handoff directions","CI platforms","Always-on services","Install from GitHub Releases","Requires Git and an authenticated GitHub CLI with access to this private repository. The installer selects the architecture, checks SHA-256 and installs for your account. Reopen your terminal.","Copy","Copied","Try in an empty Git repo","Use Node.js 24 for this JavaScript example. Run tests only in trusted repositories.","Connect once","Track and resume","Background tasks","Protect manual edits","SQLite keeps progress locally. Choose an ID when several tasks are open. Conflicting files stay untouched.","Use --background to run a task, wait for results or cancel to request a stop.","Only verified means complete. Rerun tests for stale results. For unresolved requests, check the previous session before resubmitting.","Six live CLI handoffs used a local budget of one review per host. No account was deliberately exhausted.","Tests","Live AI calls may consume quota. Keep secrets out of prompts. Check hooks for local paths before committing.","Inspect installers","Disconnect"],["zh-CN","切换助手。","保留进度。","在同一个 Git 仓库中，让 Claude Code、Codex 和 Antigravity 接续工作。Iris Arc 在本地保存进度，重新测试代码后再确认完成。","安装","运行演示","模拟演示","写入文件后会话中断","继续","接手任务","通过","每个平台的测试数","在线交接方向","持续集成平台","常驻服务","从 GitHub Releases 安装","需要 Git 和已登录且有权访问此私有仓库的 GitHub CLI。安装程序自动选择架构，校验 SHA-256 并安装到当前用户目录。请重新打开终端。","复制","已复制","在空 Git 仓库中试用","此 JavaScript 示例需要 Node.js 24。只在可信的仓库中运行测试。","首次连接","跟踪与接管","后台任务","保留手动修改","SQLite 在本地保存进度。有多个任务时，请选择任务 ID。发生冲突时保留原文件。","添加 --background 在后台运行，用 wait 等待结果或用 cancel 请求停止。","只有 verified 表示已完成。遇到 stale 时请重新测试。遇到 unresolved 时，请先检查上次会话，再决定是否重试。","六个交接方向均使用真实 CLI，每个助手的本地评审预算为一次。测试没有刻意耗尽账户额度。","测试","调用真实 AI 可能消耗额度。请勿在提示中输入密钥。提交前请检查钩子中的本地路径。","查看安装脚本","断开连接"]],url="https://github.com/jkd-1142/iris-arc",mark="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2212%22%20fill%3D%22%23bcf86a%22%2F%3E%3Cpath%20d%3D%22M10%2011h15l6%206-6%206H10m20%206H15l-6-6%206-6%22%20stroke%3D%22%23111816%22%20stroke-width%3D%223.7%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%3C%2Fsvg%3E%0D%0A",ps="gh release download v2.0.0 -R jkd-1142/iris-arc -p install.ps1 -O - | Out-String | Invoke-Expression",sh="gh release download v2.0.0 -R jkd-1142/iris-arc -p install.sh -O - | sh",demo="iris-arc code 'area(3,4) => 12; area(8,5) => 40' --id area --preview\niris-arc plan --id area\niris-arc resume --id area --apply\niris-arc report --id area",commands=["iris-arc --version\niris-arc doctor\niris-arc connect","iris-arc status\niris-arc resume --id area\niris-arc via claude \"resume\"","iris-arc resume --id area --background\niris-arc wait --id area","iris-arc hooks remove\niris-arc hosts remove"];const el=id=>document.getElementById(id)
+function render(i){
+ const t=langs[i],cmd=x=>'<div class="commands"><div><code>'+x+'</code><button>'+t[17]+'</button></div></div>'
+ document.documentElement.lang=t[0]
+ el('root').innerHTML=`<header><nav class="wrap"><a href="#top" class="brand"><img src="${mark}" width="34" height="34" alt="">Iris Arc</a><div class="links"><a href="#demo">Demo</a><a href="#tests">${t[29]}</a><a href="#install">${t[4]}</a></div><div class="actions"><select aria-label="Language" id="lang"><option>Tiếng Việt</option><option>English</option><option>简体中文</option></select><a id="github" href="${url}">GitHub ↗</a><button id="theme" aria-label="Theme">☼</button></div></nav></header>
+ <main id="top"><div class="hero"><div class="wrap split"><div class="intro"><div class="eyebrow"><i></i> IRIS ARC &nbsp; / &nbsp; RUST 2.0.0</div><h1>${t[1]}<br><em>${t[2]}</em></h1><p>${t[3]}</p><div class="ctas"><a class="btn" href="#install">${t[4]} ↓</a><a class="ghost" href="#demo">▷ Demo</a></div><small>Windows &nbsp; · &nbsp; Linux &nbsp; · &nbsp; macOS</small></div>
+ <section class="console" id="demo"><div class="bar"><div class="dots"><b></b><b></b><b></b></div>iris-arc / demo <span>${t[6]}</span></div><div class="flow"><div><span class="avatar claude">✳</span>Claude Code</div><div class="track"><span>checkpoint</span><div></div></div><div><span class="avatar">›_</span><span id="owner">Codex</span></div></div>
+ <div class="terminal"><div><span class="muted">01</span> <span class="orange">Claude</span> · limit.mjs</div><div><span class="muted">02</span> <span class="minus">− n || 1</span> &nbsp; <span class="green">+ n ?? 1</span></div><div class="muted">03 &nbsp; ${t[7]}</div><div id="output" aria-live="polite">❯ ${t[8]} <b class="cursor"></b></div></div><div class="controls"><select id="target" aria-label="AI"><option>Codex</option><option>Antigravity</option></select><button id="play">▶ ${t[5]}</button></div></section></div></div>
+ <section class="wrap" id="tests"><div class="metrics">${['19/19','6/6','5','0'].map((n,j)=>'<div><b>'+n+'</b><span>'+t[11+j]+'</span></div>').join('')}</div><p>${t[28]}</p></section>
+ <section class="wrap section"><div class="eyebrow">01 / WORKFLOW</div><h2>${t[22]}</h2><div class="features">${[24,23,22].map((n,j)=>'<article><code>0'+(j+1)+' / '+['SAVE','RUN','VERIFY'][j]+'</code><h3>'+t[n]+'</h3><p>'+t[25+j]+'</p></article>').join('')}</div></section>
+ <section class="wrap section" id="install"><div class="eyebrow">02 / INSTALL</div><h2>${t[15]}</h2><p>${t[16]}</p><h3>Windows x64 · PowerShell</h3>${cmd(ps)}<h3>Ubuntu 24.04 / macOS 15 · x64 + ARM64</h3>${cmd(sh)}<p><a href="${url}/releases">${t[31]} ↗</a></p><details><summary>${t[19]}</summary><p>${t[20]}</p>${cmd(demo)}</details><details><summary>${t[21]}</summary>${cmd(commands[0])}<p>${t[30]}</p></details></section></main><footer><div class="wrap">Iris Arc <a href="${url}">GitHub ↗</a></div></footer>`
+ el('lang').selectedIndex=i;el('lang').onchange=e=>render(e.target.selectedIndex)
+ el('theme').onclick=()=>document.documentElement.classList.toggle('light')
+ el('target').onchange=()=>el('owner').textContent=el('target').value
+ el('play').onclick=()=>{const panel=el('demo'),out=el('output'),button=el('play');button.disabled=true;panel.classList.add('running');out.textContent=el('target').value+' · '+t[9];setTimeout(()=>{out.innerHTML+='<div class="green">✓ 3/3 '+t[10]+' · verified</div>';panel.classList.remove('running');button.disabled=false},900)}
+ document.querySelectorAll('.commands button').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent=t[18]}catch{const r=document.createRange();r.selectNodeContents(b.previousElementSibling);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Ctrl+C'}setTimeout(()=>b.textContent=t[17],1500)})
+}
+render(navigator.language.startsWith('zh')?2:navigator.language.startsWith('vi')?0:1)
+</script></body></html>

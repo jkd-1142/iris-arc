@@ -18,7 +18,7 @@ impl Repo {
         Self { _tmp: tmp, root }
     }
     fn call(&self, args: &[&str]) -> Value {
-        let result = Command::new(env!("CARGO_BIN_EXE_relaykit"))
+        let result = Command::new(env!("CARGO_BIN_EXE_iris-arc"))
             .current_dir(&self.root)
             .env("STATE_HOME", self._tmp.path().join("state"))
             .args(args)
@@ -256,7 +256,7 @@ fn direct_events() {
             "{:x}",
             Sha256::digest(raw.trim_start_matches(r"\\?\").as_bytes())
         );
-        let mut child = Command::new(env!("CARGO_BIN_EXE_relaykit"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_iris-arc"))
             .current_dir(&r.root)
             .env("STATE_HOME", r._tmp.path().join("state"))
             .env_remove("LOCAL_RESUME_ACTIVE")

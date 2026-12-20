@@ -198,7 +198,11 @@ fn curl(url: &str) -> Result<String> {
             "--fail",
             "--silent",
             "--max-filesize",
-            "256000",
+            if url.starts_with("https://api.github.com/") {
+                "4000000"
+            } else {
+                "256000"
+            },
             "--max-time",
             "15",
             url,
@@ -279,7 +283,13 @@ fn skills(db: &Store, a: &Args) -> Result<V> {
                     } else {
                         format!("{folder}/")
                     };
-                    curl(&format!("{url}/{sub}SKILL.md"))?
+                    let tree: V = serde_json::from_str(&curl(&format!(
+                        "https://api.github.com/repos/{repo}/git/trees/{rev}?recursive=1"
+                    ))?)?;
+                    let (text, resources) =
+                        github_files(&tree, &sub, |path| curl(&format!("{url}/{path}")))?;
+                    assets = resources;
+                    text
                 } else {
                     git(&["-C", source, "cat-file", "blob", &format!("{rev}:SKILL.md")])?
                 }
@@ -301,7 +311,10 @@ fn skills(db: &Store, a: &Args) -> Result<V> {
                                 let f = f?;
                                 if f.file_type()?.is_file() && f.metadata()?.len() < 64000 {
                                     let bytes = fs::read(f.path())?;
-                                    assets.push(json!({"path":format!("{sub}/{}",f.file_name().to_string_lossy()),"hash":hash(bytes)}))
+                                    let name = format!("{sub}/{}", f.file_name().to_string_lossy());
+                                    let body = String::from_utf8(bytes)?;
+                                    ensure!(!secret(&body), "Tài nguyên chứa bí mật");
+                                    assets.push(json!({"name":name,"path":name,"hash":hash(&body),"body":body}))
                                 }
                             }
                         }
@@ -321,7 +334,8 @@ fn skills(db: &Store, a: &Args) -> Result<V> {
                 .find_map(|l| l.strip_prefix("description:"))
                 .context("Thiếu mô tả")?
                 .trim();
-            let digest = hash(&body);
+            assets.sort_by_key(|v| s(&v["name"]).to_owned());
+            let digest = hash(serde_json::to_vec(&(&body, &assets))?);
             if action == "diff" {
                 return Ok(json!({"before":tag,"after":digest,"changed":tag!=digest}));
             }
@@ -441,4 +455,73 @@ pub fn choose(db: &Store, t: &mut V, a: &Args) -> Result<Option<V>> {
     }
     t["skills"] = json!({"chosen":chosen});
     Ok(None)
+}
+
+fn github_files(
+    tree: &V,
+    sub: &str,
+    download: impl Fn(&str) -> Result<String>,
+) -> Result<(String, Vec<V>)> {
+    ensure!(tree["truncated"] != true, "Cây GitHub chưa đầy đủ");
+    let mut body = None;
+    let mut assets = vec![];
+    let mut size = 0;
+    let mut paths = std::collections::HashSet::new();
+    let allowed = regex::Regex::new(
+        r"^(SKILL\.md|(?:LICENSE|NOTICE)(?:\.\w+)?|(?:assets|references)/.+\.(?:md|txt|json))$",
+    )?;
+    for e in list(&tree["tree"]) {
+        let path = s(&e["path"]);
+        let Some(name) = path.strip_prefix(sub) else {
+            continue;
+        };
+        if !allowed.is_match(name) {
+            continue;
+        }
+        ensure!(
+            e["type"] == "blob"
+                && matches!(s(&e["mode"]), "100644" | "100755")
+                && name.split('/').all(|p| !p.is_empty()
+                    && !p.starts_with('.')
+                    && p.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)))
+                && paths.insert(name.to_lowercase()),
+            "Đường dẫn GitHub không hợp lệ"
+        );
+        ensure!(
+            paths.len() <= 32 && n(&e["size"]) <= 256000,
+            "Skill quá lớn"
+        );
+        let text = download(path)?;
+        size += text.len();
+        ensure!(
+            size <= 1000000 && text.len() <= 256000 && !secret(&text),
+            "Tài nguyên quá lớn hoặc chứa bí mật"
+        );
+        let (code, oid, _) = capture(
+            process("git").args(["hash-object", "--stdin"]),
+            &text,
+            10,
+            || false,
+        )?;
+        ensure!(code == 0 && oid.trim() == s(&e["sha"]), "Sai mã băm Git");
+        if name == "SKILL.md" {
+            body = Some(text)
+        } else {
+            assets.push(json!({"name":name,"body":text,"hash":hash(&text)}))
+        }
+    }
+    Ok((body.context("Thiếu SKILL.md")?, assets))
+}
+#[test]
+fn github_integrity() {
+    let entry = |name: &str| json!({"path":format!("demo/{name}"),"mode":"100644","type":"blob","sha":"ce013625030ba8dba906f756967f9e9ca394464a"});
+    let mut tree = json!({"tree":[entry("SKILL.md"),entry("LICENSE"),entry("NOTICE.md"),entry("references/t.md"),entry("scripts/x.sh")]});
+    let get = |_: &str| Ok("hello\n".to_string());
+    assert_eq!(github_files(&tree, "demo/", get).unwrap().1.len(), 3);
+    assert!(github_files(&tree, "demo/", |_| Ok("wrong".into())).is_err());
+    tree["tree"][1]["mode"] = json!("120000");
+    assert!(github_files(&tree, "demo/", get).is_err());
+    tree["truncated"] = json!(true);
+    assert!(github_files(&tree, "demo/", get).is_err());
 }

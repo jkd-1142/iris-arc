@@ -42,8 +42,8 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
     };
     if a.at(0) != "hooks" {
         for (file, host) in [("AGENTS.md", "HOST"), ("CLAUDE.md", "claude")] {
-            let (begin, end) = ("<!-- relaykit:rust -->", "<!-- /relaykit:rust -->");
-            let block=format!("\n\n{begin}\nKhi người dùng chỉ nói “làm tiếp”, “làm típ”, “tiếp tục” hoặc “resume”, nếu hook chưa xử lý, chạy relaykit resume --host {host} trong repo này. Thay HOST bằng codex hoặc agy theo ứng dụng. Không tự cấp quyền dùng CLI. Khi hỏi tiến độ chỉ dùng relaykit status. Giữ thay đổi thủ công. Chỉ báo xong khi verified. Nếu không có nhiệm vụ, đọc CHECKPOINT.md. Tự hoàn thành và kiểm thử mọi bước được phép.\n{end}\n");
+            let (begin, end) = ("<!-- iris-arc:rust -->", "<!-- /iris-arc:rust -->");
+            let block=format!("\n\n{begin}\nKhi người dùng chỉ nói “làm tiếp”, “làm típ”, “tiếp tục” hoặc “resume”, nếu hook chưa xử lý, chạy iris-arc resume --host {host} trong repo này. Thay HOST bằng codex hoặc agy theo ứng dụng. Không tự cấp quyền dùng CLI. Khi hỏi tiến độ chỉ dùng iris-arc status. Giữ thay đổi thủ công. Chỉ báo xong khi verified. Nếu không có nhiệm vụ, đọc CHECKPOINT.md. Tự hoàn thành và kiểm thử mọi bước được phép.\n{end}\n");
             let old = fs::read_to_string(file).ok();
             let initial = old.clone().unwrap_or_default();
             let installed = initial.contains(&block);
@@ -187,7 +187,7 @@ pub fn hook(a: &Args) -> Result<V> {
     ensure!(code == 0, "Không tiếp quản được");
     let v: V = serde_json::from_str(&out)?;
     let message = format!(
-        "RelayKit đã xử lý. Không chạy lại resume. Báo trạng thái bằng tiếng Việt. {}",
+        "IrisArc đã xử lý. Không chạy lại resume. Báo trạng thái bằng tiếng Việt. {}",
         json!({"id":v["id"],"state":v["state"],"ask":v["ask"],"pass":v["evidence"]["pass"],"choices":v["choices"],"watch":v["watch"]})
     );
     Ok(if agy {
@@ -335,7 +335,7 @@ pub fn standalone(a: &Args) -> Result<V> {
     let config = connect(&db, &Args(vec!["hosts".into(), "show".into()]))?;
     ensure!(
         config[0]["installed"] == true,
-        "Chạy relaykit connect trước"
+        "Chạy iris-arc connect trước"
     );
     let (rc, version, _) = capture(host_command("codex").arg("--version"), "", 15, || false)?;
     ensure!(rc == 0, "Không tìm thấy Codex CLI");

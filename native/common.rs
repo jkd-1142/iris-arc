@@ -48,7 +48,7 @@ pub fn phrase(x: &str) -> bool {
     let a = a.split_whitespace().collect::<Vec<_>>().join(" ");
     matches!(
         a.strip_suffix(['!', '.']).unwrap_or(&a),
-        "resume" | "làm tiếp" | "làm típ" | "tiếp tục" | "continue"
+        "继续" | "继续工作" | "resume" | "làm tiếp" | "làm típ" | "tiếp tục" | "continue"
     )
 }
 pub struct Args(pub Vec<String>);

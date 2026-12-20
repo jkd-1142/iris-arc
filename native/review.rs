@@ -40,9 +40,23 @@ pub fn approve(
             "Chưa cấp quyền cho {host}"
         );
     }
+    if native && a.has("--max-reviews") {
+        let limit = a.opt("--max-reviews").parse::<usize>()?;
+        let used = t["jobs"]
+            .as_object()
+            .into_iter()
+            .flat_map(|m| m.values())
+            .filter(|j| j["generation"] == t["generation"] && j["host"] == host)
+            .count();
+        if used >= limit {
+            t["reason"] = json!({"state":"quota","source":"local","role":role,"host":host});
+            bail!("Review budget exhausted")
+        }
+    }
     prompt["digest"] = json!(digest);
     let mut job =
         json!({"host":host,"role":role,"model":model,"state":"running","id":id,"digest":digest});
+    job["generation"] = t["generation"].clone();
     t["jobs"][&id] = job.clone();
     t["unresolved"] = job.clone();
     db.put(key, t)?;
@@ -51,7 +65,18 @@ pub fn approve(
         std::process::exit(78)
     }
     let approved = if native {
-        let answer = ai(host, model, &prompt.to_string(), cancel)?;
+        let answer = match ai(host, model, &prompt.to_string(), cancel) {
+            Ok(v) => v,
+            Err(e) if e.to_string() == format!("{host} quota") => {
+                t["reason"] = json!({"state":"quota","source":"provider","host":host,"role":role});
+                job["state"] = json!("quota");
+                t["jobs"][&id] = job;
+                t["unresolved"] = V::Null;
+                db.put(key, t)?;
+                return Err(e);
+            }
+            Err(e) => return Err(e),
+        };
         job["session"] = answer["session"].clone();
         job["tokens"] = answer["tokens"].clone();
         let v = parse_json(s(&answer["answer"]))?;

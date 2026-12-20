@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 344" role="img" aria-label="Iris Arc — Claude Code, Codex and Antigravity">
+<defs>
+<linearGradient id="bg" x2="1" y2=".4"><stop stop-color="#0a1020"/><stop offset="1" stop-color="#201942"/></linearGradient>
+<linearGradient id="arc"><stop stop-color="#ff996a"/><stop offset=".47" stop-color="#bb95ff"/><stop offset="1" stop-color="#4eefdb"/></linearGradient>
+<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#879ae1" opacity=".23"/></pattern>
+<path id="orbit" d="M565 222 Q694 -16 829 180 T1120 109"/>
+</defs>
+<rect width="1200" height="344" rx="24" fill="url(#bg)"/><rect width="1200" height="344" rx="24" fill="url(#grid)"/>
+<g fill="#eef3ff" font-family="system-ui,sans-serif"><text x="62" y="80" fill="#89e6d4" font-size="16" letter-spacing="5">RUST  /  LOCAL CLI</text><text x="56" y="190" font-weight="750" font-size="110" letter-spacing="-6">Iris Arc</text>
+<text x="62" y="251" font-size="23" fill="#b6beda" font-family="monospace">&gt; iris-arc resume<tspan fill="#64edd8"> ▋<animate attributeName="opacity" values="1;0;1" dur="1.6s" repeatCount="indefinite"/></tspan></text>
+<g fill="none" stroke="url(#arc)" stroke-width="3"><use href="#orbit"/><use href="#orbit" transform="translate(0 10)" opacity=".5"/><use href="#orbit" transform="translate(0 20)" opacity=".2"/></g>
+<g font-size="19" text-anchor="middle" font-weight="600"><circle cx="565" cy="222" r="14" fill="#ff996a"/><circle cx="829" cy="180" r="14" fill="#bc98ff"/><circle cx="1120" cy="109" r="14" fill="#4eefdb"/><text x="565" y="275">Claude Code</text><text x="829" y="135">Codex</text><text x="1098" y="67">Antigravity</text></g>
+<circle r="7" fill="white"><animateMotion dur="4.5s" repeatCount="indefinite" path="M565 222 Q694 -16 829 180 T1120 109"/></circle></g></svg>
+

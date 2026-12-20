@@ -1,11 +1,11 @@
 [package]
-name = "relaykit"
-version = "2.0.0-rc.1"
+name = "iris-arc"
+version = "2.0.0"
 edition = "2021"
 publish = false
 
 [[bin]]
-name = "relaykit"
+name = "iris-arc"
 path = "native/main.rs"
 
 [[test]]

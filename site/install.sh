@@ -10,12 +10,8 @@ mkdir -p "$dir"
 tmp=$(mktemp "$dir/.iris-arc.XXXXXXXX")
 trap 'rm -f "$tmp"' EXIT
 fetch() { curl -q -fsSL --proto '=https' --proto-redir '=https' "$@"; }
-if expected=$(fetch "$base/$name.sha256" 2>/dev/null); then
-  fetch "$base/$name" -o "$tmp"
-else
-  expected=$(gh release download v2.0.0 -R jkd-1142/iris-arc -p "$name.sha256" -O -)
-  gh release download v2.0.0 -R jkd-1142/iris-arc -p "$name" -O - > "$tmp"
-fi
+expected=$(fetch "$base/$name.sha256")
+fetch "$base/$name" -o "$tmp"
 if command -v sha256sum >/dev/null; then actual=$(sha256sum < "$tmp"); else actual=$(shasum -a 256 < "$tmp"); fi
 [ "${actual%% *}" = "$expected" ] || { echo 'Checksum mismatch' >&2; exit 1; }
 chmod 755 "$tmp"

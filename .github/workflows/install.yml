@@ -1,0 +1,36 @@
+name: Anonymous install
+on: workflow_dispatch
+permissions: {}
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -eu
+          export HOME="$(mktemp -d)"
+          unset GH_TOKEN GITHUB_TOKEN
+          mkdir "$HOME/bin"
+          for tool in git mkdir mktemp curl uname chmod mv grep rm sh sha256sum shasum; do
+            if command -v "$tool" >/dev/null; then ln -s "$(command -v "$tool")" "$HOME/bin/$tool"; fi
+          done
+          export PATH="$HOME/bin"
+          ! command -v gh
+          curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
+          iris-arc --version
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $git = Split-Path (Get-Command git.exe).Source
+          $env:Path = "$git;$env:SystemRoot\System32;$PSHOME"
+          $env:GH_TOKEN = $null
+          $env:GITHUB_TOKEN = $null
+          if (Get-Command gh -ErrorAction SilentlyContinue) { throw 'Unexpected gh' }
+          irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | iex
+          iris-arc --version

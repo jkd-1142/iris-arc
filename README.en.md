@@ -1,7 +1,7 @@
 <div align="center">
 <img src="site/arc.svg" alt="Iris Arc" width="100%">
 
-[Tiếng Việt](README.md) · [English](README.en.md) · [简体中文](README.zh-CN.md)
+[Tiếng Việt](README.md) · [English](README.en.md) · [繁體中文](README.zh-TW.md)
 
 [![CI](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml/badge.svg)](https://github.com/jkd-1142/iris-arc/actions/workflows/native.yml) ![Rust](https://img.shields.io/badge/Rust-2.0.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc)
 
@@ -11,20 +11,24 @@
 
 Continue work across Claude Code, Codex and Antigravity in one Git repository. Iris Arc saves the current step and checks the code before reporting success.
 
+![Claude Code previews a change, Codex resumes and both tests pass](site/demo.gif)
+
+*Simulated CLI handoff*
+
 ## Install from GitHub Releases
 
-Requires Git and an authenticated GitHub CLI with access to this private repository. The installer selects the architecture, checks SHA-256 and installs for your account. Reopen your terminal.
+Requires Git. No GitHub account or GitHub CLI needed. The installer selects the architecture, verifies SHA-256 and installs for your account.
 
 **Windows x64 · PowerShell**
 
 ```powershell
-gh release download v2.0.0 -R jkd-1142/iris-arc -p install.ps1 -O - | Out-String | Invoke-Expression
+irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | iex
 ```
 
 **Ubuntu 24.04 / macOS 15 · x64 + ARM64**
 
 ```sh
-gh release download v2.0.0 -R jkd-1142/iris-arc -p install.sh -O - | sh
+curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
 [Inspect installers](site/install.ps1) · [Shell](site/install.sh) · [GitHub Releases](https://github.com/jkd-1142/iris-arc/releases)

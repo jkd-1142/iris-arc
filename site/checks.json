@@ -3,8 +3,8 @@
   "platform": "Windows x64, Ubuntu 24.04 x64/ARM64, macOS 15 Intel/ARM64",
   "runtime": "Rust",
   "command": "cargo test --release --locked",
-  "tests": 15,
-  "passed": 15,
+  "tests": 17,
+  "passed": 17,
   "failed": 0,
   "skipped": 0,
   "installer": "isolated installation with local download fixtures on five runners",
@@ -16,3 +16,4 @@
   "nativeUnix": "passed on GitHub-hosted runners",
   "liveAI": "Windows arithmetic smoke tests passed separately on Claude, Codex and Antigravity. No live handoff matrix."
 }
+

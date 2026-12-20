@@ -228,6 +228,12 @@ fn run(mut a: Args) -> Result<V> {
         return Ok(json!({"watch":t["id"],"state":"running"}));
     }
     if active(n(&t["worker"])) {
+        let finish = std::time::Instant::now();
+        while active(n(&t["worker"])) && finish.elapsed() < std::time::Duration::from_millis(1500) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    if active(n(&t["worker"])) {
         return Ok(json!({"state":"running","watch":t["worker"]}));
     }
     t["worker"] = V::Null;

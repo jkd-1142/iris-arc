@@ -16,6 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Remove builder paths
+        shell: pwsh
+        run: |
+          "RUSTFLAGS=--remap-path-prefix=$env:GITHUB_WORKSPACE=. --remap-path-prefix=$HOME=/build" >> $env:GITHUB_ENV
       - run: cargo fmt --check
       - run: cargo test --release --locked
       - run: cargo run --release --locked -- --version
@@ -25,3 +29,11 @@ jobs:
         run: ./test-install.ps1
         shell: pwsh
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iris-${{ matrix.os }}
+          path: |
+            target/release/relaykit
+            target/release/relaykit.exe
+          if-no-files-found: error
+          retention-days: 3

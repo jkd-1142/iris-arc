@@ -360,7 +360,17 @@ pub fn execute(
         }
         review::approve(db, key, t, a, "implementer", &cancel)?;
         if pending.len() > 1 {
-            review::approve(db, key, t, a, "designer", &cancel)?
+            review::approve(db, key, t, a, "designer", &cancel)?;
+            if !s(&t["adapter"]).is_empty() && start["head"].is_string() {
+                let mut checked = vec![];
+                for (p, old, body) in &pending {
+                    if let Some(source) = old {
+                        checked.push(verify_isolated(p, source, body)?);
+                    }
+                }
+                t["worktrees"] = json!(checked);
+                db.put(key, t)?;
+            }
         }
         ensure!(snapshot()? == start, "Đầu vào đã đổi");
         for (p, old, body) in pending {
@@ -402,4 +412,36 @@ pub fn execute(
     t["step"] = json!("done");
     t["evidence"] = evidence;
     Ok("verified")
+}
+
+// Materialize only the target in a fresh Git worktree. Never check out repo links.
+fn verify_isolated(path: &Path, old: &str, body: &str) -> Result<V> {
+    let temp = tempfile::tempdir()?;
+    let checkout = temp.path().join("tree");
+    let dir = checkout.to_str().context("Invalid worktree path")?;
+    git(&["worktree", "add", "--detach", "--no-checkout", dir, "HEAD"])?;
+    let result = (|| -> Result<()> {
+        let target = checkout.join(path);
+        let name = path.to_string_lossy().replace('\\', "/");
+        let base = process("git")
+            .current_dir(&checkout)
+            .args(["show", &format!("HEAD:{name}")])
+            .output()?;
+        ensure!(
+            base.status.success()
+                && String::from_utf8(base.stdout)?.replace("\r\n", "\n")
+                    == old.replace("\r\n", "\n"),
+            "Worktree không khớp"
+        );
+        atomic(&target, old, None)?;
+        atomic(&target, body, Some(old))?;
+        ensure!(
+            hash(fs::read(target)?) == hash(body),
+            "Sai nội dung worktree"
+        );
+        Ok(())
+    })();
+    git(&["worktree", "remove", "--force", dir])?;
+    result?;
+    Ok(json!({"target":path,"verified":true,"after":hash(body)}))
 }

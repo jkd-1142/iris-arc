@@ -277,5 +277,5 @@ fn run(mut a: Args) -> Result<V> {
     Ok(summary(&t))
 }
 fn summary(t: &V) -> V {
-    json!({"id":t["id"],"state":t["state"],"evidence":t["evidence"],"step":t["step"],"skills":t["skills"],"questions":t["questions"],"notes":t["notes"],"owner":t["owner"],"review":t["review"],"jobs":t["jobs"],"baseline":t["baseline"],"testEvidence":t["testEvidence"],"effective":t["effective"],"changed":list(&t["plan"]).iter().map(|p|&p["file"]).collect::<Vec<_>>(),"usage":t["usage"],"error":t["error"],"pid":t["pid"],"generation":t["generation"],"unresolved":t["unresolved"]})
+    json!({"id":t["id"],"state":t["state"],"evidence":t["evidence"],"worktrees":t["worktrees"],"step":t["step"],"skills":t["skills"],"questions":t["questions"],"notes":t["notes"],"owner":t["owner"],"review":t["review"],"jobs":t["jobs"],"baseline":t["baseline"],"testEvidence":t["testEvidence"],"effective":t["effective"],"changed":list(&t["plan"]).iter().map(|p|&p["file"]).collect::<Vec<_>>(),"usage":t["usage"],"error":t["error"],"pid":t["pid"],"generation":t["generation"],"unresolved":t["unresolved"]})
 }

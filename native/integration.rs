@@ -43,21 +43,24 @@ pub fn connect(db: &Store, a: &Args) -> Result<V> {
     if a.at(0) != "hooks" {
         for (file, host) in [("AGENTS.md", "HOST"), ("CLAUDE.md", "claude")] {
             let (begin, end) = ("<!-- iris-arc:rust -->", "<!-- /iris-arc:rust -->");
-            let block=format!("\n\n{begin}\nKhi người dùng chỉ nói “làm tiếp”, “làm típ”, “tiếp tục” hoặc “resume”, nếu hook chưa xử lý, chạy iris-arc resume --host {host} trong repo này. Thay HOST bằng codex hoặc agy theo ứng dụng. Không tự cấp quyền dùng CLI. Khi hỏi tiến độ chỉ dùng iris-arc status. Giữ thay đổi thủ công. Chỉ báo xong khi verified. Nếu không có nhiệm vụ, đọc CHECKPOINT.md. Tự hoàn thành và kiểm thử mọi bước được phép.\n{end}\n");
+            let previous=format!("\n\n{begin}\nKhi người dùng chỉ nói “làm tiếp”, “làm típ”, “tiếp tục” hoặc “resume”, nếu hook chưa xử lý, chạy iris-arc resume --host {host} trong repo này. Thay HOST bằng codex hoặc agy theo ứng dụng. Không tự cấp quyền dùng CLI. Khi hỏi tiến độ chỉ dùng iris-arc status. Giữ thay đổi thủ công. Chỉ báo xong khi verified. Nếu không có nhiệm vụ, đọc CHECKPOINT.md. Tự hoàn thành và kiểm thử mọi bước được phép.\n{end}\n");
             let old = fs::read_to_string(file).ok();
             let initial = old.clone().unwrap_or_default();
-            let installed = initial.contains(&block);
+            let block = previous.replace(end, &format!("{}\n{end}", worker_rules()));
+            let legacy = initial.contains(&previous);
+            let installed = initial.contains(&block) || legacy;
             ensure!(
                 installed || (!initial.contains(begin) && !initial.contains(end)),
                 "Chỉ dẫn đã được sửa"
             );
             let next = match mode {
+                "install" if legacy => initial.replace(&previous, &block),
                 "install" if !installed => initial + &block,
-                "remove" => initial.replace(&block, ""),
+                "remove" => initial.replace(&block, "").replace(&previous, ""),
                 _ => initial,
             };
             let changed = stage(file, old, next)?;
-            files.push(json!({"file":file,"changed":changed,"installed":if changed{!installed}else{installed}}));
+            files.push(json!({"file":file,"changed":changed,"installed":if changed{mode=="install"}else{installed}}));
         }
     }
     if a.at(0) != "hosts" {
@@ -206,9 +209,28 @@ pub fn hook(a: &Args) -> Result<V> {
     )?;
     ensure!(code == 0, "Không tiếp quản được");
     let v: V = serde_json::from_str(&out)?;
+    let mut context = brief(&v);
+    // Keep arbitrary process errors and provider data out of host instructions.
+    if let Some(map) = context.as_object_mut() {
+        for field in ["error", "warnings", "reason", "unresolved"] {
+            if map.remove(field).is_some() {
+                map.insert(field.into(), json!(true));
+            }
+        }
+    }
+    if v["choices"].is_array() {
+        let ids: Vec<_> = list(&v["choices"])
+            .iter()
+            .map(|x| x["id"].clone())
+            .collect();
+        context["choices"] = json!(ids);
+    }
+    if context.to_string().chars().count() > 1800 {
+        context = json!({"state":v["state"],"truncated":true,"details":"iris-arc status"});
+    }
     let message = format!(
         "IrisArc đã xử lý. Không chạy lại resume. Báo trạng thái bằng tiếng Việt. {}",
-        json!({"id":v["id"],"state":v["state"],"ask":v["ask"],"pass":v["evidence"]["pass"],"choices":v["choices"],"watch":v["watch"]})
+        context
     );
     Ok(if agy {
         json!({"injectSteps":[{"systemMessage":{"systemMessage":message}}]})

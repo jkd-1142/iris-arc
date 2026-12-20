@@ -59,7 +59,7 @@ fn run(mut a: Args) -> Result<V> {
             return Ok(V::Null);
         }
         "" | "--help" | "help" => {
-            println!("iris-arc doctor | connect | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--test FILE] [--preview] [--background]\niris-arc resume --id ID --retry-cancelled\niris-arc hook claude --diagnose\niris-arc resume | status | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
+            println!("iris-arc doctor | connect | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--test FILE] [--preview] [--background]\niris-arc resume --id ID --retry-cancelled\niris-arc hook claude --diagnose\niris-arc status [--id ID] [--full]\niris-arc skills list | skills inspect NAME\niris-arc resume | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
             return Ok(V::Null);
         }
         "state-dir" => return Ok(json!(Store::location()?.2)),
@@ -185,7 +185,14 @@ fn run(mut a: Args) -> Result<V> {
             }
         }
         if cmd == "status" && id.is_empty() {
-            return Ok(json!(ts.iter().map(summary).collect::<Vec<_>>()));
+            return Ok(json!(ts
+                .iter()
+                .map(|task| if a.has("--full") {
+                    summary(task)
+                } else {
+                    brief(task)
+                })
+                .collect::<Vec<_>>()));
         }
         if id.is_empty() && cmd == "resume" {
             ts.retain(|v| v["state"] != "verified" && v["state"] != "cancelled")
@@ -197,7 +204,7 @@ fn run(mut a: Args) -> Result<V> {
         }
         if ts.len() > 1 {
             return Ok(
-                json!({"state":"awaiting-choice","choices":ts.iter().map(summary).collect::<Vec<_>>()}),
+                json!({"state":"awaiting-choice","choices":ts.iter().map(brief).collect::<Vec<_>>()}),
             );
         }
         ts.pop().unwrap()
@@ -205,7 +212,13 @@ fn run(mut a: Args) -> Result<V> {
     let key = format!("task:{}", s(&t["id"]));
     let cancel = format!("cancel:{key}");
     match cmd.as_str() {
-        "status" => return Ok(summary(&t)),
+        "status" => {
+            return Ok(if a.has("--full") {
+                summary(&t)
+            } else {
+                brief(&t)
+            })
+        }
         "result" => return Ok(json!([summary(&t)])),
         "plan" => return Ok(json!({"plan":t["plan"],"state":t["state"]})),
         "report" => return Ok(json!([report(&t)])),
@@ -384,7 +397,7 @@ fn run(mut a: Args) -> Result<V> {
     Ok(summary(&t))
 }
 fn summary(t: &V) -> V {
-    let mut info = json!({"reason":t["reason"],"previous":t["previous"],"proposal":t["proposal"],"builtinSkills":["auto-complete"],"policies":[POLICY],"history":t["history"],"worker":t["worker"],"id":t["id"],"state":t["state"],"worktrees":t["worktrees"],"step":t["step"],"skills":t["skills"],"questions":t["questions"],"notes":t["notes"],"owner":t["owner"],"review":t["review"],"jobs":t["jobs"],"baseline":t["baseline"],"testEvidence":t["testEvidence"],"effective":t["effective"],"changed":list(&t["plan"]).iter().map(|p|&p["file"]).collect::<Vec<_>>(),"usage":t["usage"],"error":t["error"],"pid":t["pid"],"generation":t["generation"],"unresolved":t["unresolved"]});
+    let mut info = json!({"reason":t["reason"],"previous":t["previous"],"proposal":t["proposal"],"builtinSkills":BUILTINS,"history":t["history"],"worker":t["worker"],"id":t["id"],"state":t["state"],"worktrees":t["worktrees"],"step":t["step"],"skills":t["skills"],"questions":t["questions"],"notes":t["notes"],"owner":t["owner"],"review":t["review"],"jobs":t["jobs"],"baseline":t["baseline"],"testEvidence":t["testEvidence"],"effective":t["effective"],"changed":list(&t["plan"]).iter().map(|p|&p["file"]).collect::<Vec<_>>(),"usage":t["usage"],"error":t["error"],"pid":t["pid"],"generation":t["generation"],"unresolved":t["unresolved"]});
     if t["state"] == "verified" {
         info["evidence"] = t["evidence"].clone();
     }
@@ -418,6 +431,12 @@ fn report(t: &V) -> V {
             .entry(s(&job["host"]).into())
             .or_default()
             .push(job["tokens"].clone());
+    }
+    for call in list(&t["editUsage"]) {
+        groups
+            .entry(s(&call["host"]).into())
+            .or_default()
+            .push(call["tokens"].clone())
     }
     for call in list(&t["usage"]) {
         groups
@@ -504,4 +523,48 @@ fn old_sessions() {
     let before = t.clone();
     legacy(&mut t);
     assert_eq!(t, before)
+}
+
+// Project the local task record onto a small, bounded status message.
+fn brief(t: &V) -> V {
+    let mut v = json!({"id":t["id"],"state":t["state"],"owner":t["owner"],"step":t["step"],"generation":t["generation"],"lead":t["effective"]["lead"],"builtinSkills":BUILTINS});
+    for k in [
+        "error",
+        "unresolved",
+        "pid",
+        "watch",
+        "ask",
+        "reason",
+        "warnings",
+    ] {
+        if !t[k].is_null() {
+            v[k] = t[k].clone();
+        }
+    }
+    if t["state"] == "verified" {
+        v["pass"] = t["evidence"]["pass"].clone();
+    }
+    if !t["testEvidence"].is_null() {
+        let e = &t["testEvidence"];
+        v["tests"] = json!({"pass":e["pass"],"fail":e["fail"],"code":e["code"]});
+    }
+    if v.to_string().chars().count() > 2000 {
+        let mut short = json!({"id":t["id"],"state":t["state"],"truncated":true,"details":"iris-arc status --full --id <id>","unresolved":!t["unresolved"].is_null(),"hasWarnings":!t["warnings"].is_null(),"tests":v["tests"]});
+        if let Some(msg) = t["error"].as_str() {
+            short["error"] = json!(msg.chars().take(220).collect::<String>());
+        }
+        return short;
+    }
+    v
+}
+
+#[test]
+fn bounded_status_and_usage() {
+    let t = json!({"id":"abc","state":"blocked","error":"é".repeat(6000),"unresolved":{"host":"agy"},"editUsage":[{"host":"agy","tokens":{"input_tokens":6,"output_tokens":4}}]});
+    let b = brief(&t);
+    assert!(b.to_string().chars().count() <= 2000);
+    assert_eq!(b["unresolved"], true);
+    assert_eq!(summary(&t)["error"], t["error"]);
+    assert_eq!(report(&t)["hosts"]["agy"]["tokens"], 10);
+    assert_eq!(report(&t)["tokens"], 10);
 }

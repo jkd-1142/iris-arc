@@ -227,6 +227,9 @@ fn skills(db: &Store, a: &Args) -> Result<V> {
     let mut all = list(&db.get("skills")?);
     if action == "list" {
         all.insert(0,json!({"name":"auto-complete","description":"Tự hoàn thành phần được phép","enabled":true,"builtin":true,"mode":"always"}));
+        for (i, rule) in [(1, CAVEMAN), (2, PONYTAIL)] {
+            all.insert(i,json!({"name":BUILTINS[i],"description":rule,"builtin":true,"enabled":true,"mode":"always"}));
+        }
         return Ok(json!(all));
     }
     if action == "directory" {
@@ -234,9 +237,9 @@ fn skills(db: &Store, a: &Args) -> Result<V> {
         fs::create_dir_all(&dir)?;
         return Ok(json!({"directory":dir}));
     }
-    if name == "auto-complete" {
+    if let Some(i) = BUILTINS.iter().position(|n| *n == name) {
         ensure!(action == "inspect", "Skill nền được bảo vệ");
-        return Ok(json!(POLICY));
+        return Ok(json!([POLICY, CAVEMAN, PONYTAIL][i]));
     }
     ensure!(
         regex::Regex::new("^[a-z][a-z0-9-]*$")?.is_match(name),
@@ -411,7 +414,7 @@ pub fn choose(db: &Store, t: &mut V, a: &Args) -> Result<Option<V>> {
             .split(|c: char| !c.is_alphanumeric())
             .any(|w| w.len() >= 3 && goal.contains(w))
     };
-    catalog.retain(|i| i["enabled"] == true);
+    catalog.retain(|i| i["enabled"] == true && !BUILTINS.contains(&s(&i["name"])));
     let menu: Vec<_> = catalog
         .iter()
         .filter(|i| i["mode"] == "ask" && related(i))
@@ -438,7 +441,7 @@ pub fn choose(db: &Store, t: &mut V, a: &Args) -> Result<Option<V>> {
     };
     for name in &names {
         ensure!(
-            catalog.iter().any(|x| s(&x["name"]) == *name),
+            BUILTINS.contains(name) || catalog.iter().any(|x| s(&x["name"]) == *name),
             "Skill không khả dụng"
         )
     }

@@ -354,3 +354,37 @@ fn first_task_sets_lead_without_connect() {
     );
     assert_eq!(repo.call(&["roles"])["lead"], "agy");
 }
+
+#[test]
+fn always_on_without_plugin_or_prompt() {
+    let repo = Repo::new();
+    repo.init();
+    let skills = repo.call(&["skills", "list"]);
+    for name in ["caveman", "ponytail"] {
+        assert!(skills
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["name"] == name && x["mode"] == "always" && x["builtin"] == true));
+        assert_eq!(repo.call(&["skills", "disable", name])["state"], "blocked");
+    }
+    repo.call(&["connect"]);
+    for f in ["AGENTS.md", "CLAUDE.md"] {
+        let text = fs::read_to_string(repo.root.join(f)).unwrap();
+        for name in ["caveman", "ponytail"] {
+            assert!(text.contains(repo.call(&["skills", "inspect", name]).as_str().unwrap()));
+        }
+    }
+    let mut args = RUN.to_vec();
+    args.extend(["--skills", "skip"]);
+    assert_eq!(repo.call(&args)["state"], "preview");
+    let b = repo.call(&["status", "--id", "add"]);
+    let full = repo.call(&["status", "--id", "add", "--full"]);
+    assert!(b.to_string().len() < full.to_string().len());
+    assert_eq!(
+        b["builtinSkills"],
+        serde_json::json!(["auto-complete", "caveman", "ponytail"])
+    );
+    assert_eq!(b["history"], serde_json::Value::Null);
+    assert!(full["history"].is_array());
+}

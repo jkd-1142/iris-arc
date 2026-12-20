@@ -18,7 +18,7 @@ pub fn approve(
     let (host, model) = pin.split_once('/').unwrap_or((&pin, ""));
     let snap = snapshot()?;
     let changes=list(&t["plan"]).iter().map(|p|json!({"file":p["file"],"before":p["before"],"after":p["after"],"next":if a.has("--include-source"){p["next"].clone()}else{V::Null}})).collect::<Vec<_>>();
-    let mut prompt = json!({"protocol":"review-v1","role":role,"goal":t["goal"],"test":t["test"],"edits":changes,"inputs":snap["inputs"],"evidence":t["testEvidence"],"rules":POLICY,"instructions":"Read only. For implementer or designer, assess the proposed next source before it is applied. The current file is expected to fail. For reviewer check applied files and evidence. Output ONLY one JSON object containing approved (boolean) and digest (copy exactly). No prose, explanation or Markdown."});
+    let mut prompt = json!({"protocol":"review-v1","role":role,"goal":t["goal"],"test":t["test"],"edits":changes,"inputs":snap["inputs"],"evidence":t["testEvidence"],"rules":worker_rules(),"instructions":"Read only. For implementer or designer, assess the proposed next source before it is applied. The current file is expected to fail. For reviewer check applied files and evidence. Output ONLY one JSON object containing approved (boolean) and digest (copy exactly). No prose, explanation or Markdown."});
     if host == "agy" && a.has("--include-source") {
         prompt["instructions"]=json!("Do not call tools. Review supplied next source and goal only. For reviewer also require passing test evidence. Output one JSON object with approved boolean and exact digest only.");
     }

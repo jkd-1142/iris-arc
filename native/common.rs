@@ -432,3 +432,11 @@ pub fn active(pid: u64) -> bool {
         }
     }
 }
+
+// Short, internal rules. No external plugin or install step is needed.
+pub const CAVEMAN: &str = "Read only relevant context. Omit repeated logs. Keep the first error, paths, warnings, test counts and uncertainty. Keep explanations clear.";
+pub const PONYTAIL: &str = "Check existing code and tests first. Reuse helpers. Fix the cause with the smallest safe change. Preserve tests and avoid unrelated edits or new dependencies.";
+pub const BUILTINS: [&str; 3] = ["auto-complete", "caveman", "ponytail"];
+pub fn worker_rules() -> String {
+    format!("{CAVEMAN} {PONYTAIL}")
+}

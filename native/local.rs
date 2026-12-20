@@ -45,7 +45,7 @@ fn send(t: &mut V, ctx: V, cancel: &impl Fn() -> bool) -> Result<V> {
     } else {
         "Respond only with JSON {edits:[{file,find,replace}]}. Each find must match exactly once. Empty find for new files only. Do not edit tests."
     };
-    let mut body = json!({"model":t["model"],"stream":false,"messages":[{"role":"system","content":rule},{"role":"user","content":ctx.to_string()}]});
+    let mut body = json!({"model":t["model"],"stream":false,"messages":[{"role":"system","content":format!("{} {rule}",worker_rules())},{"role":"user","content":ctx.to_string()}]});
     if ollama {
         body["format"] = json!("json")
     }

@@ -155,10 +155,15 @@ fn test_worker(
         .filter_map(|m| m[1].parse::<u32>().ok())
         .map(u64::from)
         .sum();
-    let fail = regex::Regex::new(r"(?m)^# fail (\d+)")?
-        .captures(&out)
-        .and_then(|m| m[1].parse::<u64>().ok())
-        .unwrap_or(0);
+    let fail: u64 = regex::Regex::new(if rust {
+        r"(?m)^test result: \w+\. \d+ passed; (\d+) failed"
+    } else {
+        r"(?m)^# fail (\d+)"
+    })?
+    .captures_iter(&out)
+    .filter_map(|m| m[1].parse::<u32>().ok())
+    .map(u64::from)
+    .sum();
     Ok(json!({"code":code,"fail":fail,"pass":pass,"ok":code==0&&pass>0}))
 }
 fn sandbox() -> Result<tempfile::TempDir> {
@@ -256,7 +261,8 @@ fn consult(
     ensure!(!secret(&src), "Phát hiện bí mật");
     let input =
         json!({"goal":t["goal"],"file":file,"source":if a.has("--include-source"){&src}else{""}});
-    let prompt=format!("Return only JSON with string fields from (unique substring) and to (replacement). For new file use empty from. No tools. {input}");
+    let rules = worker_rules();
+    let prompt=format!("{rules} Return only JSON with string fields from (unique substring) and to (replacement). For new file use empty from. No tools. {input}");
     let adapter = s(&t["adapter"]).to_owned();
     let answer = {
         ensure!(
@@ -268,6 +274,9 @@ fn consult(
         db.put(key, t)?;
         let v = ai(host, model, &prompt, cancel)?;
         t["tokens"] = v["tokens"].clone();
+        let mut calls = list(&t["editUsage"]);
+        calls.push(json!({"host":host,"tokens":v["tokens"]}));
+        t["editUsage"] = json!(calls);
         t["session"] = v["session"].clone();
         t["unresolved"] = V::Null;
         parse_json(s(&v["answer"]))?
@@ -446,10 +455,10 @@ pub fn execute(
         "Đầu vào đã đổi khi chạy test"
     );
     evidence["inputs"] = snap["inputs"].clone();
+    t["testEvidence"] = evidence.clone();
     if evidence["ok"] != true {
         return Ok("failed");
     }
-    t["testEvidence"] = evidence.clone();
     db.put(key, t)?;
     review::approve(db, key, t, a, "reviewer", &cancel)?;
     if recheck {

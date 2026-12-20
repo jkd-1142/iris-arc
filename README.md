@@ -1,5 +1,5 @@
 <div align="center">
-<h1>Iris Arc</h1>
+<img src="site/arc.svg" alt="Iris Arc" width="100%">
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 

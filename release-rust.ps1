@@ -31,7 +31,7 @@ function Assert-PublicFile([string]$Path) {
     if($raw -match '(?i)[a-z]:[\\/]+Users[\\/]+|/Use[r]s/[^/ ]+/|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[a-z0-9]{30,}|sk-[a-z0-9][a-z0-9_-]{29,}|github_pat_[a-z0-9_]{40,}'){throw "Private content in $Path"}
 }
 foreach($f in ($files + @($builds.Values))){Assert-PublicFile $f}
-$base='dist/rust'
+$base=Join-Path $PSScriptRoot 'dist/rust'
 $stage=Join-Path $base ([guid]::NewGuid().ToString())
 $null=New-Item -Path $stage -ItemType Directory -Force
 $src=Join-Path $stage 'iris-arc-source.zip'
@@ -51,3 +51,4 @@ $lines=Get-ChildItem -LiteralPath $stage -File | Sort-Object Name | ForEach-Obje
 Copy-Item -LiteralPath $src -Destination $base -Force
 Copy-Item -LiteralPath site/index.html -Destination $base -Force
 "Website $base/index.html. GitHub assets $stage"
+

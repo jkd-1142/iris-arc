@@ -399,3 +399,62 @@ pub fn standalone(a: &Args) -> Result<V> {
     );
     Ok(result)
 }
+
+// An active harness is distinct from the project lead. Detection never launches a CLI.
+pub fn active_agent(a: &Args) -> Result<String> {
+    for flag in ["--host", "--agent"] {
+        if a.has(flag) {
+            ensure!(HOSTS.contains(&a.opt(flag)), "Host không hợp lệ");
+            return Ok(a.opt(flag).to_owned());
+        }
+    }
+    let markers = [
+        ("claude", "CLAUDECODE"),
+        ("codex", "CODEX_THREAD_ID"),
+        ("agy", "ANTIGRAVITY_AGENT"),
+    ];
+    let mut found = markers
+        .into_iter()
+        .filter(|(_, k)| env::var_os(k).is_some_and(|v| !v.is_empty()));
+    Ok(match (found.next(), found.next()) {
+        (Some((name, _)), None) => name.to_owned(),
+        _ => String::new(),
+    })
+}
+
+pub fn installed_agent() -> String {
+    use std::hash::{BuildHasher, RandomState};
+    let path = env::var_os("PATH").unwrap_or_default();
+    let available: Vec<_> = HOSTS
+        .into_iter()
+        .filter(|h| {
+            let cmd = host_command(h);
+            let program = Path::new(cmd.get_program());
+            if program.is_absolute() {
+                return program.is_file();
+            }
+            env::split_paths(&path)
+                .filter(|p| p.is_absolute())
+                .any(|p| {
+                    let file = p.join(program);
+                    #[cfg(windows)]
+                    {
+                        ["exe", "cmd", "bat"]
+                            .iter()
+                            .any(|ext| file.with_extension(ext).is_file())
+                    }
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        file.metadata()
+                            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                    }
+                })
+        })
+        .collect();
+    if available.is_empty() {
+        return "local".into();
+    }
+    let index = RandomState::new().hash_one(uid()) as usize % available.len();
+    available[index].to_owned()
+}

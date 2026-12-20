@@ -323,3 +323,34 @@ fn hook_diagnostics() {
     }
     assert_eq!(r.call(&["status"]), serde_json::json!([]));
 }
+
+#[test]
+fn first_agent_and_explicit_lead() {
+    for first in ["claude", "codex", "agy"] {
+        let repo = Repo::new();
+        assert_eq!(repo.call(&["connect", "--agent", first])["lead"], first);
+        let next = if first == "agy" { "codex" } else { "agy" };
+        assert_eq!(repo.call(&["connect", "--agent", next])["lead"], first);
+        assert_eq!(repo.call(&["roles", "--host", next])["lead"], first);
+        assert_eq!(
+            repo.call(&["roles", "say", &format!("{next} lead"), "--save"])["lead"],
+            next
+        );
+        assert_eq!(repo.call(&["roles", "--host", first])["lead"], next);
+    }
+}
+
+#[test]
+fn first_task_sets_lead_without_connect() {
+    let repo = Repo::new();
+    repo.init();
+    let mut args = RUN.to_vec();
+    args.extend(["--host", "agy"]);
+    assert_eq!(repo.call(&args)["owner"], "agy");
+    assert_eq!(repo.call(&["roles", "--host", "claude"])["lead"], "agy");
+    assert_eq!(
+        repo.call(&["resume", "--id", "add", "--host", "claude", "--apply"])["owner"],
+        "claude"
+    );
+    assert_eq!(repo.call(&["roles"])["lead"], "agy");
+}

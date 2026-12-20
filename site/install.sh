@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-base=https://github.com/jkd-1142/iris-arc/releases/download/v2.0.1
+base=https://github.com/jkd-1142/iris-arc/releases/download/v2.0.2
 command -v git >/dev/null || { echo 'Git required' >&2; exit 1; }
 case "$(uname -s)" in Linux) os=linux;; Darwin) os=macos;; *) exit 1;; esac
 case "$(uname -m)" in x86_64) arch=x64;; arm64|aarch64) arch=arm64;; *) exit 1;; esac
@@ -15,7 +15,7 @@ fetch "$base/$name" -o "$tmp"
 if command -v sha256sum >/dev/null; then actual=$(sha256sum < "$tmp"); else actual=$(shasum -a 256 < "$tmp"); fi
 [ "${actual%% *}" = "$expected" ] || { echo 'Checksum mismatch' >&2; exit 1; }
 chmod 755 "$tmp"
-[ "$("$tmp" --version)" = 'iris-arc 2.0.1' ] || exit 1
+[ "$("$tmp" --version)" = 'iris-arc 2.0.2' ] || exit 1
 [ ! -d "$dir/iris-arc" ] || exit 1
 mv -f "$tmp" "$dir/iris-arc"
 "$dir/iris-arc" --version

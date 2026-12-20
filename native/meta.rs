@@ -21,7 +21,12 @@ pub fn roles(db: &Store, a: &Args, t: &V, host: &str) -> Result<V> {
             pins[k] = v.clone();
         }
     }
-    let lead = pins["lead"].as_str().unwrap_or(host).to_string();
+    let first = db.get("first_agent")?;
+    let lead = pins["lead"]
+        .as_str()
+        .or_else(|| first.as_str())
+        .unwrap_or(host)
+        .to_string();
     for r in ROLES {
         if pins[r].is_null() {
             let mut dst = lead.as_str();

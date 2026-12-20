@@ -105,12 +105,23 @@ fn run(mut a: Args) -> Result<V> {
         db.put(&key, &v)?;
         return Ok(v);
     }
-    let host = a.val("--host", "codex");
-    ensure!(HOSTS.contains(&host), "Host không hợp lệ");
+    let active_host = active_agent(&a)?;
+    let host = if active_host.is_empty() {
+        "local"
+    } else {
+        active_host.as_str()
+    };
     match cmd.as_str() {
         "connect" | "hosts" | "hooks" => {
             let _lock = db.lock()?;
-            return connect(&db, &a);
+            let mut result = connect(&db, &a)?;
+            if cmd == "connect" {
+                if host != "local" && db.get("first_agent")?.is_null() {
+                    db.put("first_agent", &json!(host))?;
+                }
+                result["lead"] = meta::roles(&db, &a, &V::Null, host)?["lead"].clone();
+            }
+            return Ok(result);
         }
         "memory" | "roles" | "skills" => {
             let _lock = db.lock()?;
@@ -302,7 +313,29 @@ fn run(mut a: Args) -> Result<V> {
             .filter(|v| v["target"] == t["target"] && !s(&t["target"]).is_empty())
             .collect::<Vec<_>>())
     };
-    t["effective"] = meta::roles(&db, &a, &t, host)?;
+    let mut roles = meta::roles(&db, &a, &t, host)?;
+    if roles["lead"] == "local" {
+        let candidate = installed_agent();
+        roles = meta::roles(&db, &a, &t, &candidate)?;
+    }
+    let selected = s(&roles["lead"])
+        .split('/')
+        .next()
+        .unwrap_or("local")
+        .to_owned();
+    if db.get("first_agent")?.is_null()
+        && HOSTS.contains(&selected.as_str())
+        && t["roles"]["lead"].is_null()
+        && a.json("--override")?["lead"].is_null()
+    {
+        db.put("first_agent", &json!(selected))?;
+    }
+    let host = if host == "local" {
+        selected.as_str()
+    } else {
+        host
+    };
+    t["effective"] = roles;
     if let Some(v) = meta::choose(&db, &mut t, &a)? {
         db.put(&key, &t)?;
         return Ok(v);

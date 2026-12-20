@@ -94,13 +94,14 @@ pub fn capture(
     timeout: u64,
     cancel: impl Fn() -> bool,
 ) -> Result<(i32, String, String)> {
-    capture_child(cmd, input, timeout, cancel, |_| Ok(()))
+    capture_child(cmd, input, timeout, cancel, false, |_| Ok(()))
 }
 pub fn capture_child(
     start_cmd: &mut Command,
     body: &str,
     seconds: u64,
     check: impl Fn() -> bool,
+    durable: bool,
     started: impl FnOnce(u32) -> Result<()>,
 ) -> Result<(i32, String, String)> {
     let (cmd, input, timeout, cancel) = (start_cmd, body, seconds, check);
@@ -109,10 +110,23 @@ pub fn capture_child(
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
+    let mut report = if durable {
+        Some(tempfile::tempfile()?)
+    } else {
+        None
+    };
     let mut child = cmd
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(if let Some(f) = &report {
+            Stdio::from(f.try_clone()?)
+        } else {
+            Stdio::piped()
+        })
+        .stderr(if durable {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
         .spawn()
         .context("Không mở được tiến trình")?;
     if let Err(e) = started(child.id()) {
@@ -136,8 +150,8 @@ pub fn capture_child(
             String::from_utf8_lossy(&data).to_string()
         })
     }
-    let out = drain(child.stdout.take().unwrap());
-    let err = drain(child.stderr.take().unwrap());
+    let out = child.stdout.take().map(drain);
+    let err = child.stderr.take().map(drain);
     let mut pipe = child.stdin.take().unwrap();
     let body = input.to_owned();
     std::thread::spawn(move || {
@@ -167,8 +181,17 @@ pub fn capture_child(
     };
     Ok((
         code,
-        out.join().unwrap_or_default(),
-        err.join().unwrap_or_default(),
+        if let Some(f) = report.as_mut() {
+            use std::io::{Seek, SeekFrom};
+            let offset = f.metadata()?.len().saturating_sub(4194304);
+            f.seek(SeekFrom::Start(offset))?;
+            let mut b = Vec::new();
+            f.take(4194304).read_to_end(&mut b)?;
+            String::from_utf8_lossy(&b).into_owned()
+        } else {
+            out.unwrap().join().unwrap_or_default()
+        },
+        err.and_then(|h| h.join().ok()).unwrap_or_default(),
     ))
 }
 pub fn git(args: &[&str]) -> Result<String> {

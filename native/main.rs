@@ -15,6 +15,21 @@ mod missing;
 mod review;
 mod work;
 fn main() {
+    // The calling terminal must not wait for inherited pipes held by a test worker.
+    #[cfg(windows)]
+    unsafe {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetStdHandle(which: u32) -> isize;
+            fn SetHandleInformation(handle: isize, mask: u32, flags: u32) -> i32;
+        }
+        for kind in [-10i32, -11, -12] {
+            let handle = GetStdHandle(kind as u32);
+            if handle != 0 && handle != -1 {
+                SetHandleInformation(handle, 1, 0);
+            }
+        }
+    }
     match run(Args(env::args().skip(1).collect())) {
         Ok(v) => {
             if !v.is_null() {
@@ -146,7 +161,11 @@ fn run(mut a: Args) -> Result<V> {
         if ts.iter().any(|t| t["state"] == "verified") {
             let snap = snapshot()?;
             for v in &mut ts {
-                if v["state"] == "verified" && v["evidence"]["inputs"] != snap["inputs"] {
+                if v["state"] == "verified"
+                    && (v["evidence"]["inputs"] != snap["inputs"]
+                        || v["initial"]["head"] != snap["head"]
+                        || v["initial"]["branch"] != snap["branch"])
+                {
                     v["state"] = json!("stale")
                 }
             }
@@ -175,11 +194,7 @@ fn run(mut a: Args) -> Result<V> {
         "status" => return Ok(summary(&t)),
         "result" => return Ok(json!([summary(&t)])),
         "plan" => return Ok(json!({"plan":t["plan"],"state":t["state"]})),
-        "report" => {
-            return Ok(
-                json!([{"valid":t["state"]=="verified","task":summary(&t),"history":t["history"],"roles":t["roles"],"tokens":t["tokens"]}]),
-            )
-        }
+        "report" => return Ok(json!([report(&t)])),
         "cancel" => {
             db.put(&cancel, &json!(true))?;
             if active(n(&t["pid"])) {
@@ -326,4 +341,72 @@ fn summary(t: &V) -> V {
         info["evidence"] = t["evidence"].clone();
     }
     info
+}
+fn measured(v: &V) -> Option<u64> {
+    v.as_u64().filter(|x| *x <= 9007199254740991)
+}
+fn tokens(v: &V) -> Option<u64> {
+    measured(v)
+        .or_else(|| measured(&v["total_tokens"]))
+        .or_else(|| {
+            let sum = measured(&v["input_tokens"])?.checked_add(measured(&v["output_tokens"])?)?;
+            measured(&json!(sum))
+        })
+}
+fn total(values: &[V]) -> V {
+    if values.is_empty() {
+        return json!("unknown");
+    }
+    let sum = values
+        .iter()
+        .try_fold(0u64, |n, v| n.checked_add(tokens(v)?));
+    sum.filter(|n| *n <= 9007199254740991)
+        .map_or(json!("unknown"), |n| json!(n))
+}
+fn report(t: &V) -> V {
+    let mut groups = std::collections::BTreeMap::<String, Vec<V>>::new();
+    for job in t["jobs"].as_object().into_iter().flat_map(|m| m.values()) {
+        groups
+            .entry(s(&job["host"]).into())
+            .or_default()
+            .push(job["tokens"].clone());
+    }
+    for call in list(&t["usage"]) {
+        groups
+            .entry(s(&t["engine"]).into())
+            .or_default()
+            .push(call["tokens"].clone());
+    }
+    let mut hosts = json!({});
+    for (h, calls) in &groups {
+        hosts[h] = json!({"calls":calls.len(),"tokens":total(calls)})
+    }
+    let valid = t["state"] == "verified";
+    json!({"id":t["id"],"state":t["state"],"valid":valid,"owner":t["owner"],"step":t["step"],"pass":if valid{t["evidence"]["pass"].clone()}else{V::Null},"task":summary(t),"history":t["history"],"roles":t["effective"],"hosts":hosts,"tokens":total(&groups.into_values().flatten().collect::<Vec<_>>())})
+}
+#[test]
+fn safe_measurement() {
+    for v in [
+        json!(-1),
+        json!(2.5),
+        json!("3"),
+        json!(9007199254740992u64),
+        V::Null,
+    ] {
+        assert!(measured(&v).is_none())
+    }
+    for n in [0u64, 9, 9007199254740991] {
+        assert_eq!(measured(&json!(n)), Some(n))
+    }
+}
+#[test]
+fn token_overflow() {
+    assert_eq!(total(&[json!({"input_tokens":3,"output_tokens":4})]), 7);
+    for v in [
+        json!({"total_tokens":-5}),
+        json!({"input_tokens":-1,"output_tokens":4}),
+        json!({"input_tokens":1,"output_tokens":9007199254740991u64}),
+    ] {
+        assert_eq!(total(&[v]), "unknown")
+    }
 }

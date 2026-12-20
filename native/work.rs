@@ -126,18 +126,25 @@ fn test_worker(
         }
         c
     };
-    let (code, out, _) = capture_child(c.current_dir(dir), "", 120, cancel, |pid| {
-        if let Some((db, key)) = store {
-            let mut record = db.get(key)?;
-            record["worker"] = json!(pid);
-            db.put(key, &record)?;
-            #[cfg(debug_assertions)]
-            if env::var("TEST_CUT").as_deref() == Ok("test") {
-                std::process::exit(79)
+    let (code, out, _) = capture_child(
+        c.current_dir(dir),
+        "",
+        120,
+        cancel,
+        store.is_some(),
+        |pid| {
+            if let Some((db, key)) = store {
+                let mut record = db.get(key)?;
+                record["worker"] = json!(pid);
+                db.put(key, &record)?;
+                #[cfg(debug_assertions)]
+                if env::var("TEST_CUT").as_deref() == Ok("test") {
+                    std::process::exit(79)
+                }
             }
-        }
-        Ok(())
-    })?;
+            Ok(())
+        },
+    )?;
     let re = regex::Regex::new(if rust {
         r"(?m)^test result: \w+\. (\d+) passed"
     } else {

@@ -58,14 +58,22 @@ fn send(t: &mut V, ctx: V, cancel: &impl Fn() -> bool) -> Result<V> {
         Some(body),
     )?;
     let tokens = if ollama {
-        n(&response["prompt_eval_count"]).saturating_add(n(&response["eval_count"]))
+        total(&[
+            response["prompt_eval_count"].clone(),
+            response["eval_count"].clone(),
+        ])
     } else {
-        n(&response["usage"]["total_tokens"])
+        total(&[response["usage"]["total_tokens"].clone()])
     };
     let mut usage = list(&t["usage"]);
     usage.push(json!({"tokens":tokens,"model":t["model"]}));
     t["usage"] = json!(usage);
-    t["tokens"] = json!(n(&t["tokens"]).saturating_add(tokens));
+    t["tokens"] = total(
+        &list(&t["usage"])
+            .iter()
+            .map(|v| v["tokens"].clone())
+            .collect::<Vec<_>>(),
+    );
     parse_json(s(if ollama {
         &response["message"]["content"]
     } else {

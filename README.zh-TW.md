@@ -5,17 +5,19 @@ Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在�
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.2-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
-我開發 Iris Arc，是為了在 AI 用完額度時省去重新說明任務的麻煩。最初的原型使用 Node.js，後來改用 Rust，在本機以 SQLite 儲存進度，並透過專案掛鉤與指示接續工作。
+我喜歡用 vibe coding 做些自己需要或覺得有趣的東西。我訂閱了 Claude、ChatGPT 和 Antigravity，寫程式時常在 Claude Code、Codex 和 Antigravity 之間切換。最麻煩的是，每次額度用完，我都得複製對話，再向下一個助手解釋進度。
 
-# Claude 額度用完了？交給 Codex 接手。
+所以我寫了 **Iris Arc**，讓我換個助手就能從上次停下的地方繼續。歡迎安裝試試，也跟我分享你的使用心得！
 
-在同一個已連線的儲存庫開啟 Codex，輸入 **`resume`**。Iris Arc 會讀取已儲存的進度，讓 Codex 接著完成工作，無需重新說明。
+# 助手額度用完了？在 Codex 繼續。
 
-![Claude Code 建立登入表單後用完額度。在 Codex 輸入 resume，接手密碼重設功能。](site/handoff-zh-TW.svg)
+也可以切換到 Claude Code 或 Antigravity。在同一個已連線的儲存庫輸入 **`resume`**。三個助手都能開始或接手已儲存的任務。
+
+![Claude Code 建立登入表單，Codex 新增密碼重設功能，Antigravity 完成郵件範本。](site/handoff-zh-TW.svg)
 
 ## 快速開始
 
@@ -40,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install
 ```text
 請依照 https://github.com/jkd-1142/iris-arc 上適用於我的作業系統的快速開始指南安裝 Iris Arc。
 先檢查 Git 並閱讀安裝指令碼。
-在此儲存庫執行 iris-arc connect 和 iris-arc doctor，列出變更的檔案及可用的助手。
+在此儲存庫執行 iris-arc connect --agent <名稱>，將 <名稱> 換成你自己的 CLI 名稱（claude、codex 或 agy）。接著執行 iris-arc doctor，列出變更的檔案和可用的助手。
 請勿提交或推送。
 ```
 
@@ -55,7 +57,9 @@ curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install
 | `iris-arc code "<goal>" --id login --preview` | 預覽新任務 |
 | `iris-arc status --id login` | 查看進度 |
 | `iris-arc plan --id login` | 查看計畫 |
-| `iris-arc via codex "resume" --id login` | 由 Codex 接手 |
+| `iris-arc roles` | 查看角色分配 |
+| `iris-arc roles say "agy lead" --save` | 指定 Antigravity 統籌專案 |
+| `iris-arc resume --host claude --id login` | 透過 Claude Code 接手指定任務 |
 | `iris-arc resume --id login --apply` | 套用已檢閱的變更 |
 | `iris-arc wait --id login` | 等候背景任務 |
 | `iris-arc report --id login` | 查看結果 |
@@ -64,13 +68,17 @@ curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install
 
 ## 運作方式
 
-1. Iris Arc 將任務 ID 和目前步驟存入本機的 SQLite 資料庫。
+**誰負責統籌？** 連線或開始任務時，Iris Arc 會記住首先辨識出的助手。例如，`iris-arc connect --agent codex` 表示目前使用 Codex，同時連線三個助手。若在第一個任務開始時仍無法辨識助手，系統會從找到的 CLI 隨機選擇一次。若沒有可用的 CLI，則維持本機模式。
+
+切換執行任務的助手不會改變專案統籌者。執行 `iris-arc roles say "agy lead" --save` 即可重新指定。可使用 `claude`、`codex` 或 `agy`。個別任務的角色設定優先。
+
+1. 使用 `iris-arc code` 或 `iris-arc run` 開始任務。Iris Arc 將任務 ID 和目前步驟存入本機的 SQLite 資料庫。
 2. 專案掛鉤或助手指示會處理 `resume`。若有多個任務，請選擇一個 ID。
 3. 新助手會使用已儲存的進度與工作檔案。私人聊天記錄仍留在原助手。若狀態為 `unresolved`，請先檢查上一個工作階段。
 
 ## 效能
 
-v2.0.1 執行檔大小為 **3.12–3.35 MiB**。在一台 Windows x64 電腦的小型儲存庫中執行 `iris-arc status --id <id>` 31 次，含程序啟動時間的中位數為 **423 毫秒**。此數據僅涵蓋本機查詢，AI 回應時間依服務提供者而異。
+v2.0.2 執行檔大小為 **3.14–3.36 MiB**。在一台 Windows x64 電腦的小型儲存庫中執行 `iris-arc status --id <id>` 31 次，含程序啟動時間的中位數為 **405 毫秒**。此數據僅涵蓋本機查詢，AI 回應時間依服務提供者而異。
 
 
 ## 授權條款與致謝

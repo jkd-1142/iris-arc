@@ -5,17 +5,19 @@ Iris Arc is a command-line tool that lets Claude Code, Codex and Antigravity pic
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.2-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
-I built Iris Arc to avoid rewriting the same brief every time an agent hit a usage limit. It started as a Node.js prototype. The current Rust CLI saves task progress in a local SQLite database and uses project hooks and instructions to resume work.
+I love vibe coding things I need and little projects that just sound fun. I have subscriptions to Claude, ChatGPT and Antigravity, so I often switch between their coding agents. Every time I hit a limit, I had to copy notes between chats and explain what I’d already done.
 
-# Claude hit its limit? Pick up in Codex.
+I built **Iris Arc** so I could pick up where I left off. Give it a try and let me know how it goes!
 
-Open Codex in the same connected repository and type **`resume`**. Iris Arc reads the saved task so Codex can continue without a recap.
+# Agent hit its limit? Pick up in Codex.
 
-![Claude Code reaches its limit while building a login form. Type resume in Codex to continue with password reset.](site/handoff-en.svg)
+Or switch to Claude Code or Antigravity. Open the same connected repository and type **`resume`**. Any of the three can start or continue a saved task.
+
+![Claude Code builds the login form, Codex adds password reset and Antigravity finishes the email template.](site/handoff-en.svg)
 
 ## Quick start
 
@@ -40,7 +42,7 @@ Run `iris-arc connect` once in the project. Open another agent in the same repos
 ```text
 Install Iris Arc from https://github.com/jkd-1142/iris-arc using the Quick start for my OS.
 Check Git and inspect the installer first.
-In this repository run iris-arc connect and iris-arc doctor.
+Run iris-arc connect --agent <name> in this repo, replacing <name> with your own CLI name (claude, codex or agy). Then run iris-arc doctor.
 Tell me which files changed and which agents are available.
 Do not commit or push.
 ```
@@ -56,7 +58,9 @@ Replace `login` with your task ID. Use your own task description in place of `<g
 | `iris-arc code "<goal>" --id login --preview` | Preview a new task |
 | `iris-arc status --id login` | Check progress |
 | `iris-arc plan --id login` | Inspect the plan |
-| `iris-arc via codex "resume" --id login` | Resume with Codex |
+| `iris-arc roles` | Show assigned roles |
+| `iris-arc roles say "agy lead" --save` | Set Antigravity as project lead |
+| `iris-arc resume --host claude --id login` | Resume a specific task as Claude Code |
 | `iris-arc resume --id login --apply` | Apply a reviewed preview |
 | `iris-arc wait --id login` | Wait for a background task |
 | `iris-arc report --id login` | Show the outcome |
@@ -65,13 +69,17 @@ Replace `login` with your task ID. Use your own task description in place of `<g
 
 ## How it works
 
-1. Iris Arc records the task ID and current step in SQLite on your machine.
+**Who leads?** The first agent identified during setup or the first task becomes the project lead. For example, `iris-arc connect --agent codex` identifies Codex while connecting all three agents. If the first task has no identifiable host, Iris Arc picks once at random from the CLIs it finds. With none available, it stays local.
+
+Switching agents changes who works on the task. To change the project lead, run `iris-arc roles say "agy lead" --save`. Use `claude`, `codex` or `agy`. Explicit task roles take priority.
+
+1. Start a task with `iris-arc code` or `iris-arc run`. Iris Arc records the task ID and current step in SQLite on your machine.
 2. A project hook or agent instruction handles `resume`. If several tasks are open, select one by ID.
 3. The next agent uses the saved task and working files. Private chat history stays with the original agent. If a request is `unresolved`, check the previous session before retrying.
 
 ## Performance
 
-The v2.0.1 binaries range from **3.12 to 3.35 MiB**. On one Windows x64 machine, `iris-arc status --id <id>` took **423 ms** at the median of 31 runs in a small repository, including process startup. This measures local lookup only. AI response time varies by provider.
+The v2.0.2 binaries range from **3.14 to 3.36 MiB**. On one Windows x64 machine, `iris-arc status --id <id>` took **405 ms** at the median of 31 runs in a small repository, including process startup. This measures local lookup only. AI response time varies by provider.
 
 
 ## License and credits

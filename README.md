@@ -5,7 +5,7 @@ Iris Arc is a command-line tool that lets Claude Code, Codex and Antigravity pic
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.3-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.4-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
@@ -21,7 +21,7 @@ Or switch to Claude Code or Antigravity. Open the same connected repository and 
 
 ## How Iris Arc keeps context small
 
-Two built-in rules apply automatically. No plugin installation or extra prompt is needed. After upgrading, run `iris-arc connect` again in each existing repository to refresh the project instructions. If the updated instructions make a verified coding task `stale`, run `iris-arc recheck --id login` with your own task ID to verify it again.
+Two built-in rules apply automatically. No plugin installation or extra prompt is needed. Only for repositories using automatic handoff, run `iris-arc connect` again in each existing repository to refresh the project instructions. If the updated instructions make a verified coding task `stale`, run `iris-arc recheck --id login` with your own task ID to verify it again.
 
 - **[Caveman](https://github.com/juliusbrussee/caveman)** — Keep only the context needed for the next step. `status` returns up to 2,000 characters per task, including its state and available test counts. Use `--full` for history and details.
 - **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Look for existing code and tests before editing. Reuse helpers, fix the cause with a small change and avoid unnecessary dependencies.
@@ -44,17 +44,37 @@ irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | 
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Run `iris-arc connect` once in the project. Open another agent in the same repository and type `resume` to continue a saved task.
+For manual use, skip this step. To enable automatic handoff, run `iris-arc connect` once in the project. Open another agent in the same repository and type `resume` to continue a saved task.
 
 ### Let your agent set it up
 
 ```text
 Install Iris Arc from https://github.com/jkd-1142/iris-arc using the Quick start for my OS.
 Check Git and inspect the installer first.
-Run iris-arc connect --agent <name> in this repo, replacing <name> with your own CLI name (claude, codex or agy). Then run iris-arc doctor.
+Ask before enabling automatic resume. If I have not opted in, skip connect and run only iris-arc doctor.
+If approved, run iris-arc connect --agent <name> in this repo, replacing <name> with your own CLI name (claude, codex or agy). Then run iris-arc doctor.
 Tell me which files changed and which agents are available.
 Do not commit or push.
 ```
+
+<details>
+<summary>Manual mode and multi-file changes</summary>
+
+For explicit CLI control, skip `connect` in a new repository. `iris-arc connect --manual` removes matching Iris Arc hooks and managed resume instructions. Plain `connect` enables automatic handoff.
+
+Use only trusted repositories. Iris Arc runs project tests in temporary copies, including the final check and `recheck`. Node runs with a restricted environment. Ignored dependencies and local data may be missing. Tests can still access absolute paths and network services. Use disposable data and an isolated machine for risky projects.
+
+Example with Node.js tests and a signed-in Antigravity CLI. `--include-source` sends excerpts to the selected provider and calls can consume quota. Review the plan before applying.
+
+```sh
+iris-arc code "Make deliveryTotal add the fee and bulkCost multiply price by quantity" --id shipping --host agy --adapter cli --scope cart.js,tax.js --test shipping.test.js --include-source --allow-host agy --preview
+iris-arc plan --id shipping
+iris-arc resume --id shipping --host agy --apply --include-source --allow-host agy
+```
+
+For CLI-generated edits, list up to eight exact file paths with `--scope` instead of `--file`. Up to 16 replacements are allowed. Large files use excerpts around identifiers in the goal. Each source file must be under 2,000,000 bytes. A failed trial leaves the originals unchanged. To request a new proposal, rerun the first command with `resume --id shipping` in place of `code "…" --id shipping` and repeat the needed permissions. `unresolved` requires checking the previous session first.
+
+</details>
 
 ## Tools
 
@@ -63,6 +83,7 @@ Replace `login` with your task ID. Use your own task description in place of `<g
 | Command | What it does |
 | --- | --- |
 | `iris-arc doctor` | Check available agent CLIs |
+| `iris-arc connect --manual` | Use manual mode without automatic resume |
 | `iris-arc connect` | Connect this repository |
 | `iris-arc code "<goal>" --id login --preview` | Preview a new task |
 | `iris-arc status --id login` | Check progress |

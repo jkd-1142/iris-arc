@@ -5,7 +5,7 @@ Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在�
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.3-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.0.4-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 </div>
 
@@ -21,7 +21,7 @@ Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在�
 
 ## Iris Arc 如何精簡上下文
 
-兩項內建規則會自動生效，無需安裝外掛或重複提示。升級後，請在既有儲存庫中重新執行 `iris-arc connect` 以更新專案指示。 若更新專案指示後，已驗證的程式開發任務變為 `stale`，請將 `login` 換成任務 ID，再執行 `iris-arc recheck --id login` 重新驗證。
+兩項內建規則會自動生效，無需安裝外掛或重複提示。僅在已啟用自動接手的儲存庫中執行 `iris-arc connect` 以更新專案指示。 若更新專案指示後，已驗證的程式開發任務變為 `stale`，請將 `login` 換成任務 ID，再執行 `iris-arc recheck --id login` 重新驗證。
 
 - **[Caveman](https://github.com/juliusbrussee/caveman)** — 只保留下一步需要的資訊。`status` 為每個任務輸出最多 2,000 個字元，包含狀態和可用的測試統計。加上 `--full` 即可查看歷程與細節。
 - **[Ponytail](https://github.com/dietrichgebert/ponytail)** — 先查找現有程式碼和測試，優先重用現有函式，用最小的變更解決根本問題，避免不必要的相依套件。
@@ -44,16 +44,36 @@ irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | 
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-在專案中執行一次 `iris-arc connect`。在同一個儲存庫開啟另一個助手，輸入 `resume` 即可繼續已儲存的任務。
+手動模式可略過此步驟。要自動接手，請在專案中執行一次 `iris-arc connect`。在同一個儲存庫開啟另一個助手，輸入 `resume` 即可繼續已儲存的任務。
 
 ### 交給 AI 助手設定
 
 ```text
 請依照 https://github.com/jkd-1142/iris-arc 上適用於我的作業系統的快速開始指南安裝 Iris Arc。
 先檢查 Git 並閱讀安裝指令碼。
-在此儲存庫執行 iris-arc connect --agent <名稱>，將 <名稱> 換成你自己的 CLI 名稱（claude、codex 或 agy）。接著執行 iris-arc doctor，列出變更的檔案和可用的助手。
+啟用自動接手前請先詢問。尚未同意時，略過 connect，僅執行 iris-arc doctor。
+若已同意，在此儲存庫執行 iris-arc connect --agent <名稱>，將 <名稱> 換成你自己的 CLI 名稱（claude、codex 或 agy）。接著執行 iris-arc doctor，列出變更的檔案和可用的助手。
 請勿提交或推送。
 ```
+
+<details>
+<summary>手動模式與跨檔案修改</summary>
+
+若只使用 CLI，新儲存庫可略過 `connect`。`iris-arc connect --manual` 會移除相符的 Iris Arc 掛鉤及接手指示。一般的 `connect` 會啟用自動接手。
+
+請只在可信任的儲存庫使用。所有專案測試，包括最終驗證及 `recheck`，均在暫存副本執行。Node 的環境變數受到限制，Git 忽略的相依套件或資料可能缺失。測試仍能存取絕對路徑和網路服務。敏感專案請使用隔離環境及測試資料。
+
+下例需要 Node.js 和已登入的 Antigravity CLI。`--include-source` 會傳送程式碼片段，可能消耗額度。套用前請先檢查計畫。
+
+```sh
+iris-arc code "Make deliveryTotal add the fee and bulkCost multiply price by quantity" --id shipping --host agy --adapter cli --scope cart.js,tax.js --test shipping.test.js --include-source --allow-host agy --preview
+iris-arc plan --id shipping
+iris-arc resume --id shipping --host agy --apply --include-source --allow-host agy
+```
+
+使用 AI CLI 時，以 `--scope` 取代 `--file`，最多指定 8 個檔案和 16 處替換。每個檔案須小於 2,000,000 位元組。大型檔案會根據目標中的函式名稱選取片段。試跑失敗會保留原檔。將第一行的 `code "…" --id shipping` 改為 `resume --id shipping` 並重新授權即可請求新提案。若為 `unresolved`，請先確認前一次工作階段。
+
+</details>
 
 ## 工具
 
@@ -62,6 +82,7 @@ curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install
 | 指令 | 功能 |
 | --- | --- |
 | `iris-arc doctor` | 檢查可用的助手 CLI |
+| `iris-arc connect --manual` | 切換至手動模式 |
 | `iris-arc connect` | 連線目前的儲存庫 |
 | `iris-arc code "<goal>" --id login --preview` | 預覽新任務 |
 | `iris-arc status --id login` | 查看進度 |

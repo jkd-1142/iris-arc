@@ -1,0 +1,444 @@
+use super::*;
+pub fn roles(db: &Store, a: &Args, t: &V, host: &str) -> Result<V> {
+    let cfg = Path::new(a.val("--config", ".local.json"));
+    let mut pins = json!({});
+    let config: V = if cfg.exists() || a.has("--config") {
+        serde_json::from_str(&fs::read_to_string(cfg)?)?
+    } else {
+        json!({})
+    };
+    for src in [
+        &config["roles"],
+        &db.get("defaults")?,
+        &t["roles"],
+        &a.json("--override")?,
+    ] {
+        if src.is_null() {
+            continue;
+        }
+        validate(src)?;
+        for (k, v) in src.as_object().unwrap() {
+            pins[k] = v.clone();
+        }
+    }
+    let lead = pins["lead"].as_str().unwrap_or(host).to_string();
+    for r in ROLES {
+        if pins[r].is_null() {
+            let mut dst = lead.as_str();
+            if t["routing"] == true || a.has("--route") {
+                let prefer = match r {
+                    "implementer" => "codex",
+                    "designer" => "agy",
+                    _ => &lead,
+                };
+                let eligible = if t["adapter"] == "mock" {
+                    HOSTS.to_vec()
+                } else {
+                    split(a.opt("--allow-host"))
+                };
+                let history = db.tasks()?;
+                if matches!(r, "implementer" | "designer" | "reviewer") {
+                    let mut best = f64::MAX;
+                    for h in HOSTS {
+                        if !eligible.contains(&h) {
+                            continue;
+                        }
+                        let (mut good, mut bad, mut running) = (0., 0., 0.);
+                        for old in &history {
+                            if let Some(jobs) = old["jobs"].as_object() {
+                                for j in jobs.values() {
+                                    if j["host"] == h && j["role"] == r {
+                                        if j["approved"] == true {
+                                            good += 1.
+                                        } else if j["state"] == "running" {
+                                            running += 1.
+                                        } else {
+                                            bad += 1.
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        let reliability = (bad + 1.) / (good + bad + 2.);
+                        let price = if eligible.iter().all(|x| t["prices"][*x].is_number()) {
+                            t["prices"][h].as_f64().unwrap_or(0.)
+                        } else {
+                            0.
+                        };
+                        let score = running * 3.
+                            + reliability * if t["risk"] == "high" { 10. } else { 3. }
+                            + price * (1. + reliability)
+                            - if h == prefer { 0.2 } else { 0. };
+                        if score < best {
+                            best = score;
+                            dst = h
+                        }
+                    }
+                }
+            }
+            pins[r] = json!(dst);
+        }
+    }
+    Ok(pins)
+}
+fn validate(map: &V) -> Result<()> {
+    for (k, v) in map.as_object().context("Sai cấu hình vai trò")? {
+        ensure!(
+            ROLES.contains(&k.as_str())
+                && regex::Regex::new(r"^(claude|codex|agy)(/[a-zA-Z0-9_.-]+)?$")?.is_match(s(v)),
+            "Cấu hình sai vai hoặc host/model"
+        )
+    }
+    Ok(())
+}
+fn say(text: &str) -> Result<V> {
+    let mut result = json!({});
+    for part in split(&text.to_lowercase()) {
+        let pair = if let Some(rest) = part.strip_prefix("đổi ") {
+            let (r, h) = rest.split_once(" sang ").context("Chưa rõ vai")?;
+            (h.trim_end_matches(" cho việc này"), r)
+        } else {
+            part.split_once(' ').context("Chưa rõ vai")?
+        };
+        let role = match pair.1.trim_start_matches("làm ") {
+            "điều phối" => "lead",
+            "lập kế hoạch" => "planner",
+            "thiết kế" | "design" => "designer",
+            "thực thi" => "implementer",
+            "review" => "reviewer",
+            r => r,
+        };
+        ensure!(result[role].is_null(), "Trùng vai");
+        result[role] = json!(pair.0);
+    }
+    validate(&result)?;
+    Ok(result)
+}
+pub fn commands(db: &Store, a: &Args, host: &str) -> Result<V> {
+    let act = a.at(1);
+    let name = a.at(2);
+    let id = a.opt("--id");
+    let key = format!("task:{id}");
+    let mut task = db.get(&key)?;
+    if !id.is_empty() {
+        ensure!(task["root"] == json!(db.root), "Task không tồn tại")
+    }
+    match a.at(0) {
+        "roles" => {
+            let mut edit = if act == "say" {
+                say(name)?
+            } else {
+                a.json("--set")?
+            };
+            validate(&edit)?;
+            if act == "say" || a.has("--set") {
+                if !id.is_empty() {
+                    ensure!(!active(n(&task["pid"])), "Task đang chạy");
+                    if task["roles"].is_null() {
+                        task["roles"] = json!({})
+                    }
+                    for (k, v) in edit.as_object().unwrap() {
+                        task["roles"][k] = v.clone()
+                    }
+                    db.put(&key, &task)?;
+                } else if a.has("--save") {
+                    let old = db.get("defaults")?;
+                    if let Some(m) = old.as_object() {
+                        for (k, v) in m {
+                            if edit[k].is_null() {
+                                edit[k] = v.clone()
+                            }
+                        }
+                    }
+                    db.put("defaults", &edit)?
+                } else {
+                    ensure!(act == "say", "Cần --save hoặc --id");
+                    task["roles"] = edit
+                }
+            }
+            roles(db, a, &task, host)
+        }
+        "memory" => {
+            let mut notes = list(&db.get("notes")?);
+            match act {
+                "off" | "on" => db.put("disabled", &json!(act == "off"))?,
+                "clear" => {
+                    notes.clear();
+                    db.put("notes", &json!([]))?
+                }
+                "add" => {
+                    ensure!(
+                        db.get("disabled")? != true
+                            && task["state"] == "verified"
+                            && task["evidence"]["inputs"] == snapshot()?["inputs"],
+                        "Chưa xác minh"
+                    );
+                    notes.push(json!({"id":id,"goal":task["goal"],"target":task["target"],"test":task["test"],"cause":a.opt("--cause"),"failed":a.opt("--failed"),"fix":task["to"],"evidence":task["evidence"],"source":task["before"]}));
+                    db.put("notes", &json!(notes))?
+                }
+                _ => {}
+            }
+            if db.get("disabled")? == true {
+                notes.clear()
+            }
+            notes.retain(|x| {
+                x.to_string()
+                    .to_lowercase()
+                    .contains(&a.opt("--query").to_lowercase())
+            });
+            Ok(json!(notes))
+        }
+        _ => skills(db, a),
+    }
+}
+fn curl(url: &str) -> Result<String> {
+    let (rc, text, _) = capture(
+        process("curl").args([
+            "-q",
+            "--fail",
+            "--silent",
+            "--max-filesize",
+            "256000",
+            "--max-time",
+            "15",
+            url,
+        ]),
+        "",
+        20,
+        || false,
+    )?;
+    ensure!(rc == 0, "Không tải được skill");
+    Ok(text)
+}
+fn skills(db: &Store, a: &Args) -> Result<V> {
+    let action = a.at(1);
+    let name = a.at(2);
+    let source = a.at(3);
+    let rev = a.at(4);
+    let mut all = list(&db.get("skills")?);
+    if action == "list" {
+        all.insert(0,json!({"name":"auto-complete","description":"Tự hoàn thành phần được phép","enabled":true,"builtin":true,"mode":"always"}));
+        return Ok(json!(all));
+    }
+    if action == "directory" {
+        let dir = db.dir.join("skills");
+        fs::create_dir_all(&dir)?;
+        return Ok(json!({"directory":dir}));
+    }
+    if name == "auto-complete" {
+        ensure!(action == "inspect", "Skill nền được bảo vệ");
+        return Ok(json!(POLICY));
+    }
+    ensure!(
+        regex::Regex::new("^[a-z][a-z0-9-]*$")?.is_match(name),
+        "Tên skill sai"
+    );
+    let index = all.iter().position(|v| v["name"] == name);
+    if action == "install" {
+        ensure!(index.is_none(), "Trùng skill");
+        all.push(json!({"name":name,"mode":"ask","enabled":true}))
+    }
+    let i = index
+        .or_else(|| {
+            if action == "install" {
+                Some(all.len() - 1)
+            } else {
+                None
+            }
+        })
+        .context("Thiếu skill")?;
+    let item = &mut all[i];
+    let tag = s(&item["hash"]).to_owned();
+    match action {
+        "inspect" => return db.get(&format!("body:{tag}")),
+        "resources" => return Ok(json!(list(&db.get(&format!("resources:{tag}"))?))),
+        "install" | "update" | "diff" => {
+            let mut assets = vec![];
+            let body = if !rev.is_empty() {
+                ensure!(
+                    regex::Regex::new("^[0-9a-f]{40}$")?.is_match(rev),
+                    "Cần commit SHA đầy đủ"
+                );
+                if let Some(repo) = source.strip_prefix("https://github.com/") {
+                    ensure!(
+                        regex::Regex::new(r"^[\w.-]+/[\w.-]+$")?.is_match(repo)
+                            && !repo.contains(".."),
+                        "Sai repo"
+                    );
+                    let folder = a.at(5);
+                    ensure!(
+                        !folder.contains("..")
+                            && folder
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || "-_/.".contains(c)),
+                        "Sai thư mục"
+                    );
+                    let url = format!("https://raw.githubusercontent.com/{repo}/{rev}");
+                    let sub = if folder.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{folder}/")
+                    };
+                    curl(&format!("{url}/{sub}SKILL.md"))?
+                } else {
+                    git(&["-C", source, "cat-file", "blob", &format!("{rev}:SKILL.md")])?
+                }
+            } else {
+                let mut p = PathBuf::from(source);
+                ensure!(!p.is_symlink(), "Liên kết không an toàn");
+                if p.is_dir() {
+                    p.push("SKILL.md")
+                }
+                ensure!(
+                    !p.is_symlink() && p.metadata()?.len() < 256000,
+                    "Skill không an toàn"
+                );
+                if let Some(parent) = p.parent() {
+                    for sub in ["scripts", "references", "assets"] {
+                        let d = parent.join(sub);
+                        if d.is_dir() && !d.is_symlink() {
+                            for f in fs::read_dir(d)?.take(32) {
+                                let f = f?;
+                                if f.file_type()?.is_file() && f.metadata()?.len() < 64000 {
+                                    let bytes = fs::read(f.path())?;
+                                    assets.push(json!({"path":format!("{sub}/{}",f.file_name().to_string_lossy()),"hash":hash(bytes)}))
+                                }
+                            }
+                        }
+                    }
+                }
+                fs::read_to_string(p)?
+            };
+            ensure!(
+                !secret(&body)
+                    && body.lines().any(|l| l
+                        .strip_prefix("name:")
+                        .is_some_and(|x| x.trim().trim_matches(['\'', '"']) == name)),
+                "Tên skill không khớp hoặc có bí mật"
+            );
+            let description = body
+                .lines()
+                .find_map(|l| l.strip_prefix("description:"))
+                .context("Thiếu mô tả")?
+                .trim();
+            let digest = hash(&body);
+            if action == "diff" {
+                return Ok(json!({"before":tag,"after":digest,"changed":tag!=digest}));
+            }
+            if action == "update" {
+                item["previous"] = json!({"hash":tag,"description":item["description"],"revision":item["revision"]})
+            }
+            item["hash"] = json!(digest);
+            item["description"] = json!(description);
+            item["revision"] = json!(rev);
+            db.put(&format!("body:{digest}"), &json!(body))?;
+            db.put(&format!("resources:{digest}"), &json!(assets))?;
+        }
+        "enable" | "disable" => item["enabled"] = json!(action == "enable"),
+        "set-mode" => {
+            ensure!(
+                ["auto", "manual", "ask", "always"].contains(&source),
+                "Mode sai"
+            );
+            item["mode"] = json!(source)
+        }
+        "conflicts" => item["conflicts"] = json!(split(source)),
+        "remove" => {
+            all.remove(i);
+        }
+        "rollback" => {
+            let old = item["previous"].take();
+            ensure!(old.is_object(), "Không có bản cũ");
+            for (k, v) in old.as_object().unwrap() {
+                item[k] = v.clone()
+            }
+        }
+        _ => bail!("Lệnh skill sai"),
+    }
+    db.put("skills", &json!(all))?;
+    Ok(json!(all))
+}
+pub fn choose(db: &Store, t: &mut V, a: &Args) -> Result<Option<V>> {
+    if t["skills"]["chosen"].is_array() && t["skills"]["menu"].is_null() {
+        return Ok(None);
+    }
+    let mut catalog = list(&db.get("skills")?);
+    let dir = db.dir.join("skills");
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let file = entry.path().join("SKILL.md");
+            if !file.is_file() || file.is_symlink() || entry.path().is_symlink() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !catalog.iter().any(|v| v["name"] == name) {
+                let args = Args(vec![
+                    "skills".into(),
+                    "install".into(),
+                    name,
+                    file.to_string_lossy().into_owned(),
+                ]);
+                if let Ok(items) = skills(db, &args) {
+                    catalog = list(&items)
+                }
+            }
+        }
+    }
+    let choice = a.opt("--skills");
+    let goal = s(&t["goal"]).to_lowercase();
+    let related = |item: &V| {
+        s(&item["description"])
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| w.len() >= 3 && goal.contains(w))
+    };
+    catalog.retain(|i| i["enabled"] == true);
+    let menu: Vec<_> = catalog
+        .iter()
+        .filter(|i| i["mode"] == "ask" && related(i))
+        .take(3)
+        .collect();
+    if choice.is_empty()
+        && !menu.is_empty()
+        && (a.has("--interactive") || t["skills"]["menu"].is_array())
+    {
+        t["questions"] = json!(1);
+        t["state"] = json!("awaiting-choice");
+        t["skills"] = json!({"menu":menu});
+        return Ok(Some(
+            json!({"id":t["id"],"ask":menu,"state":"awaiting-choice"}),
+        ));
+    }
+    let names = match choice {
+        "skip" => vec![],
+        "lead" => menu
+            .first()
+            .map(|i| vec![s(&i["name"])])
+            .unwrap_or_default(),
+        _ => split(choice),
+    };
+    for name in &names {
+        ensure!(
+            catalog.iter().any(|x| s(&x["name"]) == *name),
+            "Skill không khả dụng"
+        )
+    }
+    let chosen: Vec<_> = catalog
+        .iter()
+        .filter(|x| {
+            x["mode"] == "always"
+                || x["mode"] == "auto" && related(x)
+                || names.contains(&s(&x["name"]))
+        })
+        .collect();
+    for x in &chosen {
+        ensure!(
+            !chosen
+                .iter()
+                .any(|y| list(&x["conflicts"]).contains(&y["name"])),
+            "Skill xung đột"
+        )
+    }
+    t["skills"] = json!({"chosen":chosen});
+    Ok(None)
+}

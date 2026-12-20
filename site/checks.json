@@ -1,0 +1,14 @@
+{
+  "release": "2.0.0-rc.1",
+  "platform": "Windows x64",
+  "runtime": "Rust",
+  "command": "cargo test --release --locked",
+  "tests": 15,
+  "passed": 15,
+  "failed": 0,
+  "skipped": 0,
+  "installer": "Windows isolated directory, mocked downloads",
+  "simulatedHookEvents": ["codex","claude","agy"],"nativeUnix": "pending",
+  "liveAI": "pending"
+}
+

@@ -1,0 +1,392 @@
+use super::*;
+use rusqlite::{Connection, OptionalExtension};
+use sha2::{Digest, Sha256};
+use std::io::{Read, Write};
+use std::process::Stdio;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use unicode_normalization::UnicodeNormalization;
+pub const HOSTS: [&str; 3] = ["claude", "codex", "agy"];
+pub const ROLES: [&str; 5] = ["lead", "planner", "designer", "implementer", "reviewer"];
+pub const POLICY: &str = include_str!("../src/skills/auto-complete/SKILL.md");
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+pub fn hash(bytes: impl AsRef<[u8]>) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+pub fn uid() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    hash(format!(
+        "{}-{}-{}",
+        now(),
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ))[..24]
+        .into()
+}
+pub fn s(v: &V) -> &str {
+    v.as_str().unwrap_or_default()
+}
+pub fn n(v: &V) -> u64 {
+    v.as_u64().unwrap_or_default()
+}
+pub fn list(v: &V) -> Vec<V> {
+    v.as_array().cloned().unwrap_or_default()
+}
+pub fn split(x: &str) -> Vec<&str> {
+    x.split(',')
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .collect()
+}
+pub fn phrase(x: &str) -> bool {
+    let a = x.nfc().collect::<String>().to_lowercase();
+    let a = a.split_whitespace().collect::<Vec<_>>().join(" ");
+    matches!(
+        a.strip_suffix(['!', '.']).unwrap_or(&a),
+        "resume" | "làm tiếp" | "làm típ" | "tiếp tục" | "continue"
+    )
+}
+pub struct Args(pub Vec<String>);
+impl Args {
+    pub fn at(&self, i: usize) -> &str {
+        self.0.get(i).map(String::as_str).unwrap_or("")
+    }
+    pub fn has(&self, key: &str) -> bool {
+        self.0.iter().any(|a| a == key)
+    }
+    pub fn opt(&self, key: &str) -> &str {
+        self.0
+            .iter()
+            .position(|a| a == key)
+            .map(|i| self.at(i + 1))
+            .unwrap_or("")
+    }
+    pub fn val<'a>(&'a self, key: &str, default: &'a str) -> &'a str {
+        let v = self.opt(key);
+        if v.is_empty() {
+            default
+        } else {
+            v
+        }
+    }
+    pub fn json(&self, key: &str) -> Result<V> {
+        Ok(serde_json::from_str(self.val(key, "{}"))?)
+    }
+}
+pub fn process(file: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(file);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd
+}
+pub fn capture(
+    cmd: &mut Command,
+    input: &str,
+    timeout: u64,
+    cancel: impl Fn() -> bool,
+) -> Result<(i32, String, String)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("Không mở được tiến trình")?;
+    fn drain(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
+        std::thread::spawn(move || {
+            let mut buf = vec![0; 16384];
+            let mut data = Vec::new();
+            while let Ok(len) = pipe.read(&mut buf) {
+                if len == 0 {
+                    break;
+                }
+                data.extend(&buf[..len]);
+                if data.len() > 4_194_304 {
+                    data.drain(..2_097_152);
+                }
+            }
+            String::from_utf8_lossy(&data).to_string()
+        })
+    }
+    let out = drain(child.stdout.take().unwrap());
+    let err = drain(child.stderr.take().unwrap());
+    let mut pipe = child.stdin.take().unwrap();
+    let body = input.to_owned();
+    std::thread::spawn(move || {
+        let _ = pipe.write_all(body.as_bytes());
+    });
+    let start = Instant::now();
+    let code = loop {
+        if let Some(exit) = child.try_wait()? {
+            break exit.code().unwrap_or(-1);
+        }
+        if cancel() || start.elapsed().as_secs() >= timeout {
+            #[cfg(windows)]
+            {
+                let _ = process("taskkill.exe")
+                    .args(["/T", "/F", "/PID", &child.id().to_string()])
+                    .output();
+            }
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(-(child.id() as i32), libc::SIGKILL);
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("Đã hủy hoặc quá thời gian chờ")
+        }
+        std::thread::sleep(Duration::from_millis(70))
+    };
+    Ok((
+        code,
+        out.join().unwrap_or_default(),
+        err.join().unwrap_or_default(),
+    ))
+}
+pub fn git(args: &[&str]) -> Result<String> {
+    let r = process("git")
+        .arg("--no-optional-locks")
+        .args(args)
+        .output()?;
+    ensure!(r.status.success(), "Git không đọc được worktree");
+    Ok(String::from_utf8(r.stdout)?
+        .trim_end_matches(['\n', '\r'])
+        .to_string())
+}
+pub fn normal(p: &Path) -> Result<PathBuf> {
+    let p = p.canonicalize()?;
+    #[cfg(windows)]
+    if let Some(x) = p.to_string_lossy().strip_prefix(r"\\?\") {
+        if !x.starts_with("UNC") {
+            return Ok(PathBuf::from(x));
+        }
+    }
+    Ok(p)
+}
+pub fn safe(file: &str) -> Result<PathBuf> {
+    ensure!(
+        !file.is_empty()
+            && file.len() < 512
+            && !file.contains(['\\', ':', '\0', '\n', '\r'])
+            && !file.starts_with('-'),
+        "Đường dẫn không hợp lệ"
+    );
+    let mut p = PathBuf::new();
+    for part in file.split('/') {
+        let lower = part.to_ascii_lowercase();
+        ensure!(
+            !part.is_empty()
+                && !part.ends_with(['.', ' '])
+                && !lower.starts_with(".env")
+                && !matches!(
+                    lower.as_str(),
+                    ".git"
+                        | "node_modules"
+                        | ".codex"
+                        | ".agents"
+                        | ".claude"
+                        | "credentials"
+                        | "secrets"
+                )
+                && !lower.ends_with(".pem")
+                && !lower.ends_with(".key"),
+            "Đường dẫn bị chặn"
+        );
+        p.push(part);
+        if let Ok(meta) = p.symlink_metadata() {
+            ensure!(!meta.is_symlink(), "Không ghi qua liên kết")
+        }
+    }
+    Ok(p)
+}
+pub fn read(file: &str) -> Result<String> {
+    let p = safe(file)?;
+    ensure!(p.metadata()?.len() < 2_000_000, "Tệp quá lớn");
+    Ok(fs::read_to_string(p)?)
+}
+pub fn atomic(p: &Path, text: &str, old: Option<&str>) -> Result<()> {
+    let parent = p
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    tmp.write_all(text.as_bytes())?;
+    if let Some(previous) = old {
+        let m = p.symlink_metadata()?;
+        ensure!(
+            m.is_file() && fs::read_to_string(p)? == previous,
+            "Tệp đã thay đổi"
+        );
+        tmp.as_file_mut().set_permissions(m.permissions())?;
+    }
+    tmp.as_file().sync_all()?;
+    if old.is_none() {
+        tmp.persist_noclobber(p)?;
+    } else {
+        tmp.persist(p)?;
+    }
+    Ok(())
+}
+pub fn files() -> Result<Vec<String>> {
+    Ok(git(&[
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+    ])?
+    .split('\0')
+    .filter(|f| {
+        !f.is_empty()
+            && !f.split('/').any(|x| {
+                x.starts_with(".env") || x.starts_with("credentials") || x.starts_with("secrets")
+            })
+            && !f.ends_with(".pem")
+            && !f.ends_with(".key")
+    })
+    .map(String::from)
+    .collect())
+}
+pub fn snapshot() -> Result<V> {
+    let st = git(&["status", "--porcelain=v2", "--branch"])?;
+    let value = |k: &str| st.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("");
+    let mut h = Sha256::new();
+    h.update(b"[");
+    for (i, f) in files()?.iter().enumerate() {
+        let data = if fs::symlink_metadata(f).is_ok_and(|m| m.is_file()) {
+            let mut d = Sha256::new();
+            std::io::copy(&mut fs::File::open(f)?, &mut d)?;
+            json!(format!("{:x}", d.finalize()))
+        } else {
+            V::Null
+        };
+        if i != 0 {
+            h.update(b",")
+        }
+        h.update(serde_json::to_vec(&(f, data))?);
+    }
+    h.update(b"]");
+    let head = value("# branch.oid ");
+    let branch = value("# branch.head ");
+    Ok(
+        json!({"head":if head=="(initial)"{V::Null}else{json!(head)},"branch":if branch=="(detached)"{"HEAD"}else{branch},"status":st.lines().filter(|l|!l.starts_with("# ")).collect::<Vec<_>>().join("\n"),"inputs":format!("{:x}",h.finalize()),"diff":hash(git(&["diff","--no-ext-diff"])?),"staged":hash(git(&["diff","--cached","--no-ext-diff"])?)}),
+    )
+}
+pub struct Store {
+    pub db: Connection,
+    pub root: PathBuf,
+    pub dir: PathBuf,
+    pub project: String,
+}
+impl Store {
+    pub fn open() -> Result<Self> {
+        let root = normal(Path::new(&git(&["rev-parse", "--show-toplevel"])?))?;
+        let common = normal(Path::new(&git(&[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ])?))?;
+        let project = hash(common.to_string_lossy().as_bytes());
+        let base = env::var_os("STATE_HOME").map(PathBuf::from).unwrap_or(
+            env::home_dir()
+                .context("Thiếu home")?
+                .join(".local/state/tasks"),
+        );
+        let dir = env::current_dir()?.join(base).join(&project);
+        env::set_current_dir(&root)?;
+        fs::create_dir_all(&dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+        }
+        let db = Connection::open(dir.join("state.db"))?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS records(k TEXT PRIMARY KEY,v TEXT)")?;
+        Ok(Self {
+            db,
+            root,
+            dir,
+            project,
+        })
+    }
+    pub fn get(&self, key: &str) -> Result<V> {
+        let v: Option<String> = self
+            .db
+            .query_row("SELECT v FROM records WHERE k=?", [key], |r| r.get(0))
+            .optional()?;
+        Ok(serde_json::from_str(v.as_deref().unwrap_or("null"))?)
+    }
+    pub fn put(&self, key: &str, val: &V) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO records(k,v) VALUES(?,?)",
+            [key, &val.to_string()],
+        )?;
+        Ok(())
+    }
+    pub fn tasks(&self) -> Result<Vec<V>> {
+        let mut q = self
+            .db
+            .prepare("SELECT v FROM records WHERE k LIKE 'task:%' ORDER BY rowid")?;
+        let rows = q.query_map([], |r| r.get::<_, String>(0))?;
+        let mut tasks = vec![];
+        for row in rows {
+            let t: V = serde_json::from_str(&row?)?;
+            if Path::new(s(&t["root"])) == self.root {
+                tasks.push(t)
+            }
+        }
+        Ok(tasks)
+    }
+    pub fn lock(&self) -> Result<fs::File> {
+        let f = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.join("rust.lock"))?;
+        fs2::FileExt::try_lock_exclusive(&f).context("Đang có tiến trình ghi")?;
+        Ok(f)
+    }
+}
+pub fn active(pid: u64) -> bool {
+    if pid == 0 || pid > i32::MAX as u64 {
+        return false;
+    }
+    #[cfg(unix)]
+    unsafe {
+        return libc::kill(pid as i32, 0) == 0;
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+            fn GetExitCodeProcess(handle: isize, exit: *mut u32) -> i32;
+            fn CloseHandle(handle: isize) -> i32;
+        }
+        unsafe {
+            let h = OpenProcess(0x1000, 0, pid as u32);
+            if h == 0 {
+                return false;
+            }
+            let mut exit = 0;
+            let live = GetExitCodeProcess(h, &mut exit) != 0 && exit == 259;
+            CloseHandle(h);
+            live
+        }
+    }
+}

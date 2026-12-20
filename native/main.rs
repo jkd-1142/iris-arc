@@ -1,0 +1,281 @@
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value as V};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+mod common;
+use common::*;
+mod integration;
+use integration::*;
+mod local;
+mod meta;
+mod missing;
+mod review;
+mod work;
+fn main() {
+    match run(Args(env::args().skip(1).collect())) {
+        Ok(v) => {
+            if !v.is_null() {
+                println!("{v}")
+            }
+        }
+        Err(e) => {
+            println!("{}", json!({"state":"blocked","error":e.to_string()}));
+            std::process::exit(1)
+        }
+    }
+}
+fn run(mut a: Args) -> Result<V> {
+    let mut cmd = a.at(0).to_owned();
+    if cmd == "via" {
+        ensure!(
+            a.0.len() == 3 || a.0.len() == 4 && a.at(3) == "--apply",
+            "Không chấp nhận tham số bổ sung qua via"
+        )
+    }
+    if !a.opt("--repo").is_empty() {
+        env::set_current_dir(a.opt("--repo"))?;
+    }
+    match cmd.as_str() {
+        "--version" | "-V" => {
+            println!("relaykit {}", env!("CARGO_PKG_VERSION"));
+            return Ok(V::Null);
+        }
+        "" | "--help" | "help" => {
+            println!("relaykit doctor | connect | hooks | hosts | roles | skills | memory\nrelaykit run --file FILE --from TEXT --to TEXT --test FILE\nrelaykit code GOAL [--test FILE] [--preview] [--background]\nrelaykit resume | status | report | wait | cancel | recheck [--id ID]\nrelaykit via HOST \"làm tiếp\"");
+            return Ok(V::Null);
+        }
+        "doctor" => return Ok(doctor()),
+        "hook" => return hook(&a),
+        "codex" => return standalone(&a),
+        "via" | "listen" => {
+            let h = a.val("--host", a.at(1)).to_owned();
+            ensure!(HOSTS.contains(&h.as_str()), "Host không hợp lệ");
+            if a.has("--check") {
+                return Ok(doctor());
+            }
+            let mut p = a.at(2).to_string();
+            if cmd == "listen" {
+                p.clear();
+                std::io::stdin().read_line(&mut p)?;
+            }
+            ensure!(phrase(&p), "Cần lệnh tiếp tục");
+            a.0.extend(["--host".into(), h]);
+            cmd = "resume".into()
+        }
+        x if phrase(x) => cmd = "resume".into(),
+        _ => {}
+    }
+    let db = Store::open()?;
+    let host = a.val("--host", "codex");
+    ensure!(HOSTS.contains(&host), "Host không hợp lệ");
+    match cmd.as_str() {
+        "connect" | "hosts" | "hooks" => {
+            let _lock = db.lock()?;
+            return connect(&db, &a);
+        }
+        "memory" | "roles" | "skills" => {
+            let _lock = db.lock()?;
+            return meta::commands(&db, &a, host);
+        }
+        "status" | "report" | "result" | "plan" | "cancel" | "wait" | "run" | "code" | "resume"
+        | "recheck" => {}
+        _ => bail!("Lệnh không hợp lệ"),
+    }
+    if cmd == "plan" && a.opt("--id").is_empty() {
+        return Ok(json!({"roles":meta::roles(&db,&a,&V::Null,host)?,"git":snapshot()?["inputs"]}));
+    }
+    let new = matches!(cmd.as_str(), "run" | "code");
+    let id = a.opt("--id");
+    let mut t = if new {
+        ensure!(
+            matches!(a.opt("--engine"), "" | "search" | "ollama" | "llama"),
+            "Engine không hợp lệ"
+        );
+        ensure!(
+            matches!(a.opt("--adapter"), "" | "mock" | "native" | "cli" | "real"),
+            "Adapter không hợp lệ"
+        );
+        let uid = if id.is_empty() { uid() } else { id.into() };
+        ensure!(
+            uid.len() <= 100
+                && uid
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
+            "ID không hợp lệ"
+        );
+        let goal = a.val(
+            "--goal",
+            if cmd == "code" {
+                a.at(1)
+            } else {
+                "Sửa và kiểm thử"
+            },
+        );
+        ensure!(
+            !goal.is_empty() && !secret(goal),
+            "Yêu cầu trống hoặc chứa bí mật"
+        );
+        json!({"id":uid,"kind":if cmd=="run"&&a.opt("--from").is_empty()&&a.opt("--adapter").is_empty(){"code"}else{&cmd},"goal":goal,"state":"pending","step":"edit","root":db.root,"project":db.project,"target":a.opt("--file"),"test":a.opt("--test"),"from":a.opt("--from"),"to":a.opt("--to"),"extra":serde_json::from_str::<V>(a.val("--extra","[]"))?,"roles":a.json("--roles")?,"adapter":a.opt("--adapter"),"failed":a.opt("--failed"),"risk":a.opt("--risk"),"prices":a.json("--prices")?,"routing":a.has("--route"),"scope":a.val("--scope",a.opt("--file")),"engine":a.opt("--engine"),"model":a.opt("--model"),"port":a.val("--port",if a.opt("--engine")=="ollama"{"11434"}else{"8080"}),"regression":a.has("--regression"),"history":[],"initial":snapshot()?})
+    } else {
+        let mut ts = db.tasks()?;
+        ts.retain(|t| id.is_empty() || t["id"] == id);
+        if ts.iter().any(|t| t["state"] == "verified") {
+            let snap = snapshot()?;
+            for v in &mut ts {
+                if v["state"] == "verified" && v["evidence"]["inputs"] != snap["inputs"] {
+                    v["state"] = json!("stale")
+                }
+            }
+        }
+        if cmd == "status" && id.is_empty() {
+            return Ok(json!(ts.iter().map(summary).collect::<Vec<_>>()));
+        }
+        if id.is_empty() && cmd == "resume" {
+            ts.retain(|v| v["state"] != "verified" && v["state"] != "cancelled")
+        }
+        if ts.is_empty() {
+            return Ok(json!({"state":"idle","ask":"Chưa có nhiệm vụ. Hãy mô tả mục tiêu"}));
+        }
+        if ts.len() > 1 {
+            return Ok(
+                json!({"state":"awaiting-choice","choices":ts.iter().map(summary).collect::<Vec<_>>()}),
+            );
+        }
+        ts.pop().unwrap()
+    };
+    let key = format!("task:{}", s(&t["id"]));
+    let cancel = format!("cancel:{key}");
+    match cmd.as_str() {
+        "status" | "result" => return Ok(summary(&t)),
+        "plan" => return Ok(json!({"plan":t["plan"],"state":t["state"]})),
+        "report" => {
+            return Ok(
+                json!([{"valid":t["state"]=="verified","task":summary(&t),"history":t["history"],"roles":t["roles"],"tokens":t["tokens"]}]),
+            )
+        }
+        "cancel" => {
+            db.put(&cancel, &json!(true))?;
+            if !active(n(&t["pid"])) {
+                let _l = db.lock()?;
+                t = db.get(&key)?;
+                if t["state"] != "verified" {
+                    t["state"] = json!("cancelled");
+                    db.put(&key, &t)?
+                }
+            }
+            return Ok(summary(&t));
+        }
+        "wait" => {
+            let start = now();
+            while active(n(&t["pid"])) && now() - start < 120000 {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                t = db.get(&key)?
+            }
+            return Ok(summary(&t));
+        }
+        _ => {}
+    }
+    if active(n(&t["pid"])) {
+        return Ok(json!({"watch":t["id"],"state":"running"}));
+    }
+    if t["unresolved"].is_object() {
+        return Ok(summary(&t));
+    }
+    ensure!(t["state"] != "cancelled", "Đã hủy hoặc chưa rõ kết quả CLI");
+    if t["state"] == "verified" && cmd != "recheck" {
+        return Ok(summary(&t));
+    }
+    if a.has("--background") {
+        let mut child = process(env::current_exe()?);
+        child.args(a.0.iter().filter(|x| *x != "--background"));
+        if id.is_empty() {
+            child.arg("--id").arg(s(&t["id"]));
+        }
+        use std::process::Stdio;
+        let mut c = child
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        for _ in 0..200 {
+            let v = db.get(&key)?;
+            if n(&v["pid"]) == c.id() as u64 || c.try_wait()?.is_some() {
+                ensure!(
+                    !v.is_null() && n(&v["generation"]) > n(&t["generation"]),
+                    "Worker không khởi động"
+                );
+                return Ok(summary(&v));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50))
+        }
+        bail!("Chưa xác nhận worker")
+    }
+    let _l = db.lock()?;
+    let old = db.get(&key)?;
+    ensure!(
+        if new {
+            old.is_null()
+        } else {
+            old["generation"] == t["generation"] && old["state"] != "cancelled"
+        },
+        "ID trùng hoặc trạng thái đã thay đổi"
+    );
+    if cmd == "recheck" {
+        ensure!(
+            t["kind"] == "code" && t["evidence"].is_object(),
+            "Chưa có bằng chứng"
+        )
+    }
+    t["notes"] = if db.get("disabled")? == true {
+        json!([])
+    } else {
+        json!(list(&db.get("notes")?)
+            .into_iter()
+            .filter(|v| v["target"] == t["target"] && !s(&t["target"]).is_empty())
+            .collect::<Vec<_>>())
+    };
+    t["effective"] = meta::roles(&db, &a, &t, host)?;
+    if let Some(v) = meta::choose(&db, &mut t, &a)? {
+        db.put(&key, &t)?;
+        return Ok(v);
+    }
+    t["owner"] = json!(host);
+    t["generation"] = json!(n(&t["generation"]) + 1);
+    t["pid"] = json!(std::process::id());
+    t["state"] = json!("running");
+    t["error"] = V::Null;
+    db.put(&cancel, &json!(false))?;
+    db.put(&key, &t)?;
+    let cancelled = || db.get(&cancel).map_or(true, |x| x == true);
+    match work::execute(&db, &key, &mut t, &a, cmd == "recheck", &cancelled) {
+        Ok(state) => t["state"] = json!(state),
+        Err(e) => {
+            t["state"] = json!(if cancelled() { "cancelled" } else { "blocked" });
+            t["error"] = json!(e.to_string())
+        }
+    }
+    t["pid"] = V::Null;
+    let ev = json!({"at":now(),"state":t["state"],"host":host,"result":t["evidence"]});
+    t["history"]
+        .as_array_mut()
+        .context("Thiếu lịch sử")?
+        .push(ev);
+    db.put(&key, &t)?;
+    if t["state"] == "verified"
+        && t["baseline"]["code"] != 0
+        && t["baseline"].is_object()
+        && db.get("disabled")? != true
+    {
+        let mut notes = list(&db.get("notes")?);
+        notes.retain(|x| x["id"] != t["id"]);
+        notes.push(json!({"id":t["id"],"goal":t["goal"],"verified":"red-green","failed":t["failed"],"baseline":t["baseline"],"evidence":t["evidence"]}));
+        db.put("notes", &json!(notes))?;
+    }
+    Ok(summary(&t))
+}
+fn summary(t: &V) -> V {
+    json!({"id":t["id"],"state":t["state"],"evidence":t["evidence"],"step":t["step"],"skills":t["skills"],"questions":t["questions"],"notes":t["notes"],"owner":t["owner"],"review":t["review"],"jobs":t["jobs"],"baseline":t["baseline"],"testEvidence":t["testEvidence"],"effective":t["effective"],"changed":list(&t["plan"]).iter().map(|p|&p["file"]).collect::<Vec<_>>(),"usage":t["usage"],"error":t["error"],"pid":t["pid"],"generation":t["generation"],"unresolved":t["unresolved"]})
+}

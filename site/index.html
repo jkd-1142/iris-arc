@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Iris Arc lưu tiến độ lập trình trong repo Git, chuyển nhiệm vụ giữa Claude Code, Codex và Antigravity và kiểm tra lại bằng test.">
+<meta name="theme-color" content="#101318">
+<title>Iris Arc — Tiếp tục lập trình giữa 3 AI</title>
+<link rel="canonical" href="https://jkd1142.site/">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script defer src="config.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><nav class="wrap"><a href="#top" class="brand"><img alt="" src="mark.svg" width="34" height="34">Iris Arc</a>
+<div class="links"><a href="#features">Tính năng</a><a href="#demo">Demo</a><a href="#tests">Kiểm thử</a><a href="#install">Cài đặt</a></div>
+<div class="actions"><a id="github" hidden target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 .6a11.6 11.6 0 0 0-3.7 22.6c.6.1.8-.2.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.3-1.4-1.7-1.4-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.7 1.3 3.5 1 .1-.7.4-1.2.7-1.5-2.6-.3-5.4-1.3-5.4-5.8 0-1.3.5-2.3 1.2-3.2-.1-.3-.5-1.5.2-3.2 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.2-1.5 3.2-1.2 3.2-1.2.7 1.7.3 2.9.2 3.2.8.9 1.2 1.9 1.2 3.2 0 4.5-2.8 5.5-5.4 5.8.5.4.8 1.1.8 2.2v3.1c0 .4.2.7.8.6A11.6 11.6 0 0 0 12 .6Z"/></svg> GitHub <span id="stars" hidden></span></a>
+<button id="theme" aria-label="Đổi giao diện sáng tối">☼</button><a class="btn small" href="#install">Bắt đầu ↗</a></div></nav></header>
+<main id="top">
+<div class="hero"><div class="wrap split">
+<div class="intro"><div class="eyebrow"><i></i> RELAYKIT &nbsp;/&nbsp; Rust 2.0.0-rc.1</div>
+<h1>Đổi AI.<br><em>Giữ tiến độ.</em></h1>
+<p>Khi phiên lập trình bị ngắt, gõ <strong>“làm tiếp”</strong>. Iris Arc tìm nhiệm vụ trong repo Git, giữ phần bạn đã sửa và chạy lại kiểm thử trước khi báo xong.</p>
+<div class="ctas"><a class="btn" href="#install">Cài Iris Arc <span>↓</span></a><a href="#demo" class="ghost">▷ &nbsp; Xem demo</a></div>
+<small>Windows &nbsp; · &nbsp; Linux &nbsp; · &nbsp; macOS &nbsp; · &nbsp; Git</small></div>
+<section class="console" id="demo" aria-label="Mô phỏng tiếp quản">
+<div class="bar"><div class="dots"><b></b><b></b><b></b></div>relaykit / demo <span> MÔ PHỎNG </span></div>
+<div class="flow"><div><span class="avatar claude">✳</span>Claude Code</div>
+<div class="track"><span>checkpoint</span><div></div></div><div><span id="avatar" class="avatar">›_</span><span id="owner">Codex</span></div></div>
+<div class="terminal" aria-live="polite"><div><span class="muted">01</span> <span class="orange">Claude</span> &nbsp; Đã sửa limit.mjs</div>
+<div><span class="muted">02</span> <span class="minus">− n || 1</span> &nbsp; <span class="green">+ n ?? 1</span></div>
+<div><span class="muted">03</span> <span class="muted">Phiên bị ngắt sau khi ghi tệp.</span></div>
+<div id="output"><span class="green">❯</span> làm tiếp <b class="cursor"></b></div></div>
+<div class="controls"><select id="target" aria-label="Chọn AI tiếp quản"><option>Codex</option><option>Antigravity</option></select><button id="play">▶ &nbsp; Chạy demo</button></div>
+</section></div></div>
+<section id="tests" class="wrap"><div class="metrics">
+<div><b id="count">—</b><span>Kiểm thử offline</span></div>
+<div><b>3</b><span>Host thử qua lệnh via</span></div>
+<div><b>3</b><span>Hệ điều hành mục tiêu</span></div>
+<div><b>0</b><span>Dịch vụ nền thường trực</span></div></div>
+<details><summary>Phạm vi và cách kiểm chứng</summary><p>Các bài test Rust chạy trên Windows x64 với repo tạm. Đã thử lệnh via và sự kiện hook mô phỏng cho cả ba host. Chưa xác minh CLI trả phí, Linux hay macOS trên máy thật. Demo trên trang là mô phỏng, không gọi tài khoản AI.</p><a href="checks.json">Xem dữ liệu kiểm thử ↗</a></details></section>
+<section id="features" class="wrap section"><div class="eyebrow">01 &nbsp; / &nbsp; TÍNH NĂNG</div><h2>Từ lúc ngắt đến khi test đạt</h2>
+<div class="features">
+<article><code>01 / SAVE</code><h3>Lưu điểm tiếp tục</h3><p>SQLite lưu nhiệm vụ, bước đang chạy và mã băm tệp trên máy bạn. Nhiều việc cùng mở? Chọn đúng ID để tiếp tục.</p></article>
+<article><code>02 / RESUME</code><h3>Đổi công cụ giữa chừng</h3><p>Claude Code, Codex và Antigravity cùng đọc trạng thái qua Iris Arc. Không cần sao chép cả lịch sử trò chuyện.</p></article>
+<article><code>03 / VERIFY</code><h3>Kiểm tra trước khi báo xong</h3><p>Chạy lại test trên mã đã ghi. Nếu nội dung đã thay đổi, bằng chứng cũ hết hiệu lực và công cụ kiểm tra lại.</p></article>
+<article><code>04 / PROTECT</code><h3>Giữ phần sửa tay</h3><p>Khi bản sửa xung đột với nội dung hiện tại, nhiệm vụ dừng để bạn xem lại. Tệp đã đúng được giữ nguyên.</p></article>
+<article><code>05 / LOCAL</code><h3>Thử nghiệm offline</h3><p>Tạo hàm JavaScript từ ví dụ đầu vào và đầu ra. Chạy thử trong repo riêng mà không cần tài khoản AI.</p></article>
+<article><code>06 / RUN</code><h3>Chạy nền từ dòng lệnh</h3><p>Thêm <code>--background</code> để nhận ID và tiếp tục làm việc. Tiến trình con tự thoát khi hoàn tất.</p></article>
+</div></section>
+<section class="wrap section" id="install"><div class="eyebrow">02 &nbsp; / &nbsp; CÀI ĐẶT</div><h2>Cài bằng một lệnh</h2>
+<p>Bản thử nghiệm Rust · cần Git. Chọn lệnh theo hệ điều hành. Trình cài kiểm tra SHA-256 và cài vào thư mục cá nhân.</p>
+<h3>Windows x64 · PowerShell</h3>
+<div class="commands"><div><code>irm https://jkd1142.site/install.ps1 | iex</code><button>Sao chép</button></div></div>
+<h3>Linux và macOS · x64 hoặc ARM64</h3>
+<div class="commands"><div><code>curl -fsSL https://jkd1142.site/install.sh | sh</code><button>Sao chép</button></div></div>
+<p class="requirements">Cần curl và sha256sum hoặc shasum trên Unix. Cài Node.js 24 để chạy test JavaScript, hoặc Cargo để kiểm thử Rust. Chỉ chạy mã trong repo bạn tin cậy.</p>
+<details><summary>Kiểm tra môi trường và kết nối repo</summary>
+<p>Kiểm tra bằng <code>git --version</code>. Sau khi cài, chạy <code>relaykit --version</code>. Trong repo Git bạn tin cậy, kiểm tra các CLI rồi kết nối một lần.</p>
+<div class="commands"><div><code>relaykit doctor</code><button>Sao chép</button></div>
+<div><code>relaykit connect</code><button>Sao chép</button></div></div></details>
+<details><summary>Tải mã nguồn và kiểm tra trình cài</summary><p><a href="relaykit-source.zip">Mã nguồn Rust ↓</a> · <a href="install.ps1">PowerShell</a> · <a href="install.sh">Shell</a></p></details>
+<details><summary>Cần tài khoản hoặc hạn mức AI không?</summary><p>Cài đặt và demo offline không gọi AI. Khi chọn CLI thật, bạn cần đăng nhập và có hạn mức của nhà cung cấp. Dữ liệu được chuyển cho CLI tùy theo nhiệm vụ. Chỉ kết nối repo đáng tin cậy.</p></details>
+<details><summary>Đã có nhiệm vụ dở, làm sao tiếp quản?</summary><p>Chạy <code>relaykit status</code> rồi <code>relaykit resume</code>. Lệnh <code>via</code> tiếp quản cục bộ. Gọi model cần quyền riêng.</p></details>
+</section></main>
+<footer><div class="wrap"><a class="brand" href="#top"><img src="mark.svg" width="28" height="28" alt="">Iris Arc</a><a href="SHA256SUMS.txt">SHA-256</a><a href="#top">Đầu trang ↑</a></div></footer>
+</body></html>
+
+
+

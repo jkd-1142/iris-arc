@@ -1,0 +1,27 @@
+name: Native verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cargo fmt --check
+      - run: cargo test --release --locked
+      - run: cargo run --release --locked -- --version
+      - if: runner.os != 'Windows'
+        run: sh -n site/install.sh && sh test-install.sh
+      - if: runner.os == 'Windows'
+        run: ./test-install.ps1
+        shell: pwsh
+

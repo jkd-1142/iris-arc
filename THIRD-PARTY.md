@@ -1,5 +1,18 @@
 # Third-party credits
 
+## Adapted skills
+
+Iris Arc uses shortened, rewritten guidance from both skills in project instructions and worker prompts. The original plugins and the Caveman Engine are not bundled.
+
+| Skill | Copyright | Guidance adapted by Iris Arc | Upstream license |
+| --- | --- | --- | --- |
+| [Caveman v2.7.0](https://github.com/JuliusBrussee/caveman/blob/8b0c1d3699b8d83e87fe4605b378da20c41555e0/skills/caveman/SKILL.md) | Copyright (c) 2026 Julius Brussee | Limit context and repeated logs while retaining errors, warnings and test evidence. | [MIT for the skill](https://github.com/JuliusBrussee/caveman/blob/8b0c1d3699b8d83e87fe4605b378da20c41555e0/LICENSE) |
+| [Ponytail](https://github.com/DietrichGebert/ponytail/blob/356918eba965ee1eac64bd3a7f0dd02108350de5/skills/ponytail/SKILL.md) | Copyright (c) 2026 DietrichGebert | Reuse existing code and tests, keep edits focused and avoid unnecessary dependencies. | [MIT](https://github.com/DietrichGebert/ponytail/blob/356918eba965ee1eac64bd3a7f0dd02108350de5/LICENSE) |
+
+[NOTICE](NOTICE) reproduces both copyright notices and the shared MIT terms. Iris Arc's own code is licensed under [Apache-2.0](LICENSE).
+
+## Dependencies
+
 Iris Arc bundles [SQLite](https://sqlite.org/copyright.html), which is in the public domain.
 
 The table covers the Rust packages in [Cargo.lock](Cargo.lock), including build tools and platform-specific dependencies. Each link points to the corresponding crate version and its upstream licensing information.

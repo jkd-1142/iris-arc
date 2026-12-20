@@ -26,7 +26,7 @@ Hai quy tắc có sẵn luôn bật, không cần cài plugin hay nhắc lại t
 - **[Caveman](https://github.com/juliusbrussee/caveman)** — Chỉ giữ thông tin cần cho bước tiếp theo. `status` trả tối đa 2.000 ký tự mỗi nhiệm vụ, gồm trạng thái và số liệu kiểm thử nếu có. Thêm `--full` để xem lịch sử và chi tiết.
 - **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Tìm code và test tương tự trước khi sửa. Ưu tiên dùng lại hàm có sẵn, sửa đúng nguyên nhân và tránh thêm thư viện không cần thiết.
 
-Iris Arc tự triển khai hai nguyên tắc này dựa trên các dự án được liên kết. Chúng hướng dẫn AI khi sửa và review code, không nén lịch sử chat riêng của bạn.
+Iris Arc mượn và điều chỉnh hướng dẫn từ cả hai skill để áp dụng khi sửa và review code. Iris Arc không đóng gói toàn bộ plugin gốc hay nén lịch sử chat riêng.
 
 ## Bắt đầu nhanh
 
@@ -99,7 +99,12 @@ Số token lấy từ phản hồi của nhà cung cấp. Khi thiếu dữ liệ
 
 ## Giấy phép và ghi công
 
-[Apache License 2.0](LICENSE) · [Thông báo](NOTICE) · [Ghi công bên thứ ba](THIRD-PARTY.md)
+Iris Arc mượn và điều chỉnh hướng dẫn từ hai skill được cấp phép MIT
+
+- [Caveman](https://github.com/JuliusBrussee/caveman/blob/8b0c1d3699b8d83e87fe4605b378da20c41555e0/skills/caveman/SKILL.md) © 2026 Julius Brussee — để giữ ngữ cảnh và báo cáo ngắn gọn
+- [Ponytail](https://github.com/DietrichGebert/ponytail/blob/356918eba965ee1eac64bd3a7f0dd02108350de5/skills/ponytail/SKILL.md) © 2026 DietrichGebert — để ưu tiên tái sử dụng code và hạn chế thay đổi ngoài phạm vi
+
+[Thông báo bản quyền gốc và điều khoản MIT](NOTICE) · [Apache License 2.0](LICENSE) · [Ghi công bên thứ ba](THIRD-PARTY.md)
 
 ## Tác giả
 

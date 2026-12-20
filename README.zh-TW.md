@@ -26,7 +26,7 @@ Iris Arc 是一款命令列工具，讓 Claude Code、Codex 和 Antigravity 在�
 - **[Caveman](https://github.com/juliusbrussee/caveman)** — 只保留下一步需要的資訊。`status` 為每個任務輸出最多 2,000 個字元，包含狀態和可用的測試統計。加上 `--full` 即可查看歷程與細節。
 - **[Ponytail](https://github.com/dietrichgebert/ponytail)** — 先查找現有程式碼和測試，優先重用現有函式，用最小的變更解決根本問題，避免不必要的相依套件。
 
-這兩項規則由 Iris Arc 自行實作，靈感來自上述專案。規則會引導程式碼修改及審查，不會壓縮私人對話。
+Iris Arc 借用並調整了這兩個技能的指引，用於修改與審查程式碼。Iris Arc 未打包完整的原始外掛，也不會壓縮私人對話。
 
 ## 快速開始
 
@@ -98,7 +98,12 @@ Token 用量來自服務提供者的回應。缺少資料時會顯示 `unknown`�
 
 ## 授權條款與致謝
 
-[Apache License 2.0](LICENSE) · [聲明](NOTICE) · [第三方致謝](THIRD-PARTY.md)
+Iris Arc 借用並調整了以下兩個採用 MIT 授權的技能
+
+- [Caveman](https://github.com/JuliusBrussee/caveman/blob/8b0c1d3699b8d83e87fe4605b378da20c41555e0/skills/caveman/SKILL.md) © 2026 Julius Brussee — 精簡上下文與報告
+- [Ponytail](https://github.com/DietrichGebert/ponytail/blob/356918eba965ee1eac64bd3a7f0dd02108350de5/skills/ponytail/SKILL.md) © 2026 DietrichGebert — 重用現有程式碼並縮小修改範圍
+
+[原始著作權聲明與 MIT 授權條款](NOTICE) · [Apache License 2.0](LICENSE) · [第三方致謝](THIRD-PARTY.md)
 
 ## 作者
 

@@ -26,7 +26,7 @@ Two built-in rules apply automatically. No plugin installation or extra prompt i
 - **[Caveman](https://github.com/juliusbrussee/caveman)** — Keep only the context needed for the next step. `status` returns up to 2,000 characters per task, including its state and available test counts. Use `--full` for history and details.
 - **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Look for existing code and tests before editing. Reuse helpers, fix the cause with a small change and avoid unnecessary dependencies.
 
-These are Iris Arc’s own rules inspired by the linked projects. They guide edits and reviews. They do not compress your private chats.
+Iris Arc borrows and adapts guidance from both skills for editing and reviewing code. It does not bundle their full plugins or compress private chats.
 
 ## Quick start
 
@@ -99,7 +99,12 @@ Token counts come from provider responses. Missing counts appear as `unknown`. S
 
 ## License and credits
 
-[Apache License 2.0](LICENSE) · [Notice](NOTICE) · [Third-party credits](THIRD-PARTY.md)
+Iris Arc adapts two MIT-licensed skills
+
+- [Caveman](https://github.com/JuliusBrussee/caveman/blob/8b0c1d3699b8d83e87fe4605b378da20c41555e0/skills/caveman/SKILL.md) © 2026 Julius Brussee — for concise context and reports
+- [Ponytail](https://github.com/DietrichGebert/ponytail/blob/356918eba965ee1eac64bd3a7f0dd02108350de5/skills/ponytail/SKILL.md) © 2026 DietrichGebert — for minimal changes and code reuse
+
+[Original copyright notices and MIT terms](NOTICE) · [Apache License 2.0](LICENSE) · [Third-party credits](THIRD-PARTY.md)
 
 ## Author
 

@@ -559,6 +559,8 @@ fn github_files(
 }
 #[test]
 fn github_integrity() {
+    // Git fails when another test removes the shared working directory.
+    let _guard = TEST_CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let entry = |name: &str| json!({"path":format!("demo/{name}"),"mode":"100644","type":"blob","sha":"ce013625030ba8dba906f756967f9e9ca394464a"});
     let mut tree = json!({"tree":[entry("SKILL.md"),entry("LICENSE"),entry("NOTICE.md"),entry("references/t.md"),entry("scripts/x.sh")]});
     let get = |_: &str| Ok("hello\n".to_string());

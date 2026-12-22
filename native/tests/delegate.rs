@@ -126,7 +126,9 @@ impl Lab {
     fn calls(&self) -> Vec<Value> {
         fs::read_to_string(self.path("fake").join("calls.jsonl"))
             .unwrap_or_default()
-            .lines()
+            .split_inclusive('\n')
+            // The fake CLI may still be writing the last line.
+            .filter(|l| l.ends_with('\n'))
             .map(|l| serde_json::from_str(l).unwrap())
             .collect()
     }
@@ -559,11 +561,24 @@ fn background_wait_continue_and_bounded_result() {
     assert!(prompt.contains("long task") && prompt.contains("now write 2"));
 }
 
+fn alive(pid: &str) -> bool {
+    if cfg!(windows) {
+        let out = Command::new("tasklist.exe")
+            .args(["/NH", "/FI", &format!("PID eq {pid}")])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).contains(pid)
+    } else {
+        let out = Command::new("kill").args(["-0", pid]).output().unwrap();
+        out.status.success()
+    }
+}
+
 #[test]
 fn cancel_kills_the_worker() {
     let lab = Lab::new();
     lab.setup(&[]);
-    lab.script("codex", json!([{"sleep":4000}]));
+    lab.script("codex", json!([{"sleep":60000}]));
     let started = lab.call(&["delegate", "--background", "slow"]);
     let id = started["id"].as_str().unwrap().to_owned();
     lab.until("worker start", || !lab.calls().is_empty());
@@ -575,13 +590,14 @@ fn cancel_kills_the_worker() {
             .contains("Another implement"),
         "{other}"
     );
+    let worker = || lab.call(&["job", &id])["workerPid"].as_u64();
+    lab.until("worker pid", || worker().is_some());
+    let worker = worker().unwrap().to_string();
+    assert!(alive(&worker));
     let v = lab.call(&["cancel", "--id", &id]);
     assert_eq!(v["state"], "cancelled", "{v}");
-    std::thread::sleep(Duration::from_millis(4500));
-    assert!(
-        !lab.path("fake").join("woke").exists(),
-        "worker survived cancel"
-    );
+    lab.until("worker stop", || !alive(&worker));
+    assert!(!lab.path("fake").join("woke").exists());
     assert_eq!(lab.call(&["wait", "--id", &id])["state"], "cancelled");
 }
 

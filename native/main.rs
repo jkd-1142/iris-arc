@@ -7,6 +7,7 @@ use std::{
 };
 mod common;
 use common::*;
+mod delegate;
 mod integration;
 use integration::*;
 mod local;
@@ -14,6 +15,7 @@ mod meta;
 mod missing;
 mod proposal;
 mod review;
+mod setup;
 mod work;
 fn main() {
     // The calling terminal must not wait for inherited pipes held by a test worker.
@@ -60,11 +62,20 @@ fn run(mut a: Args) -> Result<V> {
             return Ok(V::Null);
         }
         "" | "--help" | "help" => {
-            println!("iris-arc doctor | connect [--manual] [--agent claude|codex|agy] | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--scope a.js,b.js] [--test FILE] [--preview] [--background]\niris-arc resume --id ID [--retry-cancelled] [--retry-unresolved]\niris-arc hook claude --diagnose\niris-arc status [--id ID] [--full]\niris-arc skills list | skills inspect NAME\niris-arc resume | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
+            println!("iris-arc doctor | connect [--manual] [--agent claude|codex|agy] | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--scope a.js,b.js] [--test FILE] [--preview] [--background]\niris-arc resume --id ID [--retry-cancelled] [--retry-unresolved]\niris-arc hook claude --diagnose\niris-arc status [--id ID] [--full]\niris-arc skills list | skills inspect NAME\niris-arc resume | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"\niris-arc setup [--yes] [--allow a,b] [--lead H|open] [--implementer H] [--reviewer H|none] [--access H=workspace|full] [--skills a,b] [--lang en|vi] [--show] [--remove]\niris-arc delegate \"TASK\" | --prompt-file F | --stdin [--to H] [--mode implement|review|research] [--background] [--no-review] [--timeout MINUTES] [--rounds N] [--continue ID]\niris-arc jobs | job ID | wait --id ID | cancel --id ID");
             return Ok(V::Null);
         }
         "state-dir" => return Ok(json!(Store::location()?.2)),
         "doctor" => return Ok(doctor()),
+        "setup" => return setup::run(&a),
+        "delegate" => {
+            // Read the task before Store::open moves to the repository root.
+            let request = delegate::request(&a)?;
+            return delegate::run(&Store::open()?, &a, request);
+        }
+        "jobs" => return delegate::list_jobs(&Store::open()?),
+        "job" => return delegate::get_job(&Store::open()?, a.val("--id", a.at(1))),
+        "__job" => return delegate::run_queued(&Store::open()?, a.at(1)),
         "hook" => return hook(&a),
         "codex" => return standalone(&a),
         "via" | "listen" => {
@@ -86,6 +97,14 @@ fn run(mut a: Args) -> Result<V> {
         _ => {}
     }
     let db = Store::open()?;
+    if matches!(cmd.as_str(), "wait" | "cancel") && delegate::is_job(&db, a.opt("--id")) {
+        return if cmd == "cancel" {
+            delegate::cancel_job(&db, a.opt("--id"))
+        } else {
+            let timeout = a.val("--timeout", "120000").parse()?;
+            delegate::wait_job(&db, a.opt("--id"), timeout)
+        };
+    }
     if cmd == "mock-submit" {
         let _lock = db.lock()?;
         let id = a.opt("--id");

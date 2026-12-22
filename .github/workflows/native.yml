@@ -37,7 +37,7 @@ jobs:
           export SHELL=/bin/bash
           case "$(uname -s)" in Linux) platform=linux;; Darwin) platform=macos;; *) exit 1;; esac
           case "$(uname -m)" in x86_64) cpu=x64;; arm64|aarch64) cpu=arm64;; *) exit 1;; esac
-          url="https://github.com/jkd-1142/iris-arc/releases/download/v2.0.4/iris-arc-$platform-$cpu"
+          url="https://github.com/jkd-1142/iris-arc/releases/download/v2.1.0/iris-arc-$platform-$cpu"
           if command -v sha256sum >/dev/null; then digest=$(sha256sum < "$bin"); else digest=$(shasum -a 256 < "$bin"); fi
           curl() {
             while [ "$#" -gt 0 ]; do
@@ -66,12 +66,12 @@ jobs:
           $original = $env:Path
           function Invoke-RestMethod {
               param([string]$Uri,[switch]$UseBasicParsing)
-              if ($Uri -ne 'https://github.com/jkd-1142/iris-arc/releases/download/v2.0.4/iris-arc-windows-x64.exe.sha256') { throw 'Wrong checksum URL' }
+              if ($Uri -ne 'https://github.com/jkd-1142/iris-arc/releases/download/v2.1.0/iris-arc-windows-x64.exe.sha256') { throw 'Wrong checksum URL' }
               return $expected
           }
           function Invoke-WebRequest {
               param([string]$Uri,[switch]$UseBasicParsing,[string]$OutFile)
-              if ($Uri -ne 'https://github.com/jkd-1142/iris-arc/releases/download/v2.0.4/iris-arc-windows-x64.exe') { throw 'Wrong binary URL' }
+              if ($Uri -ne 'https://github.com/jkd-1142/iris-arc/releases/download/v2.1.0/iris-arc-windows-x64.exe') { throw 'Wrong binary URL' }
               Copy-Item -LiteralPath $binary -Destination $OutFile
           }
           $code = (Get-Content "$env:GITHUB_WORKSPACE/site/install.ps1" -Raw).TrimEnd()
@@ -79,7 +79,7 @@ jobs:
           try {
               & $install
               & $install
-              if ((& "$fixture/iris-arc.exe" --version) -ne 'iris-arc 2.0.4') { throw 'Version' }
+              if ((& "$fixture/iris-arc.exe" --version) -ne 'iris-arc 2.1.0') { throw 'Version' }
               $expected = '0' * 64
               try { & $install; throw 'Accepted corrupted download' }
               catch { if ($_.Exception.Message -ne 'Checksum mismatch') { throw } }

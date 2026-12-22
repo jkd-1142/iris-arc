@@ -96,6 +96,76 @@ pub fn capture(
 ) -> Result<(i32, String, String)> {
     capture_child(cmd, input, timeout, cancel, false, |_| Ok(()))
 }
+/// Unix needs a separate process group so the whole tree can be killed.
+pub fn own_group(_cmd: &mut Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        _cmd.process_group(0);
+    }
+}
+pub enum Exit {
+    Code(i32),
+    Cancelled,
+    TimedOut,
+}
+/// Feed stdin and wait. Cancellation and timeout kill the process tree.
+fn wait_child(
+    child: &mut std::process::Child,
+    input: &str,
+    timeout: u64,
+    cancel: impl Fn() -> bool,
+) -> Result<Exit> {
+    let mut pipe = child.stdin.take().context("Missing stdin")?;
+    let body = input.to_owned();
+    std::thread::spawn(move || {
+        let _ = pipe.write_all(body.as_bytes());
+    });
+    let start = Instant::now();
+    loop {
+        if let Some(exit) = child.try_wait()? {
+            return Ok(Exit::Code(exit.code().unwrap_or(-1)));
+        }
+        let stopped = if cancel() {
+            Some(Exit::Cancelled)
+        } else if start.elapsed().as_secs() >= timeout {
+            Some(Exit::TimedOut)
+        } else {
+            None
+        };
+        if let Some(stopped) = stopped {
+            kill_tree(child.id().into());
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(stopped);
+        }
+        std::thread::sleep(Duration::from_millis(70))
+    }
+}
+/// Like capture_child, but the complete output goes to files the caller keeps.
+pub fn run_logged(
+    cmd: &mut Command,
+    input: &str,
+    seconds: u64,
+    cancel: impl Fn() -> bool,
+    out: fs::File,
+    err: fs::File,
+    started: impl FnOnce(u32) -> Result<()>,
+) -> Result<Exit> {
+    own_group(cmd);
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::from(out))
+        .stderr(Stdio::from(err))
+        .spawn()
+        .context("Không mở được tiến trình")?;
+    if let Err(e) = started(child.id()) {
+        kill_tree(child.id().into());
+        let _ = child.wait();
+        return Err(e);
+    }
+    wait_child(&mut child, input, seconds, cancel)
+}
 pub fn capture_child(
     start_cmd: &mut Command,
     body: &str,
@@ -105,11 +175,7 @@ pub fn capture_child(
     started: impl FnOnce(u32) -> Result<()>,
 ) -> Result<(i32, String, String)> {
     let (cmd, input, timeout, cancel) = (start_cmd, body, seconds, check);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+    own_group(cmd);
     let mut report = if durable {
         Some(tempfile::tempfile()?)
     } else {
@@ -152,32 +218,9 @@ pub fn capture_child(
     }
     let out = child.stdout.take().map(drain);
     let err = child.stderr.take().map(drain);
-    let mut pipe = child.stdin.take().unwrap();
-    let body = input.to_owned();
-    std::thread::spawn(move || {
-        let _ = pipe.write_all(body.as_bytes());
-    });
-    let start = Instant::now();
-    let code = loop {
-        if let Some(exit) = child.try_wait()? {
-            break exit.code().unwrap_or(-1);
-        }
-        if cancel() || start.elapsed().as_secs() >= timeout {
-            #[cfg(windows)]
-            {
-                let _ = process("taskkill.exe")
-                    .args(["/T", "/F", "/PID", &child.id().to_string()])
-                    .output();
-            }
-            #[cfg(unix)]
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGKILL);
-            }
-            let _ = child.kill();
-            let _ = child.wait();
-            bail!("Đã hủy hoặc quá thời gian chờ")
-        }
-        std::thread::sleep(Duration::from_millis(70))
+    let code = match wait_child(&mut child, input, timeout, cancel)? {
+        Exit::Code(code) => code,
+        _ => bail!("Đã hủy hoặc quá thời gian chờ"),
     };
     Ok((
         code,
@@ -279,6 +322,13 @@ pub fn atomic(p: &Path, text: &str, old: Option<&str>) -> Result<()> {
     }
     Ok(())
 }
+/// File names whose content is never read into a prompt.
+pub fn sensitive(f: &str) -> bool {
+    f.split('/')
+        .any(|x| x.starts_with(".env") || x.starts_with("credentials") || x.starts_with("secrets"))
+        || f.ends_with(".pem")
+        || f.ends_with(".key")
+}
 pub fn files() -> Result<Vec<String>> {
     Ok(git(&[
         "ls-files",
@@ -288,14 +338,7 @@ pub fn files() -> Result<Vec<String>> {
         "--exclude-standard",
     ])?
     .split('\0')
-    .filter(|f| {
-        !f.is_empty()
-            && !f.split('/').any(|x| {
-                x.starts_with(".env") || x.starts_with("credentials") || x.starts_with("secrets")
-            })
-            && !f.ends_with(".pem")
-            && !f.ends_with(".key")
-    })
+    .filter(|f| !f.is_empty() && !sensitive(f))
     .map(String::from)
     .collect())
 }
@@ -402,6 +445,27 @@ impl Store {
             .open(self.dir.join("rust.lock"))?;
         fs2::FileExt::try_lock_exclusive(&f).context("Đang có tiến trình ghi")?;
         Ok(f)
+    }
+}
+pub fn user_home() -> Result<PathBuf> {
+    env::var_os("IRIS_ARC_HOME")
+        .map(PathBuf::from)
+        .or_else(env::home_dir)
+        .context("Thiếu home")
+}
+pub fn kill_tree(pid: u64) {
+    if pid == 0 || pid > i32::MAX as u64 {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let _ = process("taskkill.exe")
+            .args(["/T", "/F", "/PID", &pid.to_string()])
+            .output();
+    }
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(pid as i32), libc::SIGKILL);
     }
 }
 pub fn active(pid: u64) -> bool {

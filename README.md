@@ -1,32 +1,29 @@
 <div align="center">
 <img src="site/arc.svg" alt="Iris Arc" width="100%">
 
-Iris Arc is a command-line tool that lets Claude Code, Codex and Antigravity pick up the same coding task in a Git repository.
+Talk to one coding agent and let another write the code. Iris Arc is a command-line tool that connects Claude Code, Codex and Antigravity in one Git repository, using the logins you already have.
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.4-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.1.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+
+[Install](#quick-start) · [Delegate](#delegate) · [Switch agents](#switch-agents-when-one-hits-its-limit) · [Commands](#commands) · [How it works](#how-it-works)
 
 </div>
 
 I love vibe coding things I need and little projects that just sound fun. I have subscriptions to Claude, ChatGPT and Antigravity, so I often switch between their coding agents. Every time I hit a limit, I had to copy notes between chats and explain what I’d already done.
 
-I built **Iris Arc** so I could pick up where I left off. Give it a try and let me know how it goes!
+I built **Iris Arc** so I could pick up where I left off. Now the agent I’m talking to can also hand the coding to another one and check what comes back. Give it a try and let me know how it goes!
 
-# Agent hit its limit? Pick up in Codex.
+# Discuss in one agent. Another writes the code.
 
-Or switch to Claude Code or Antigravity. Open the same connected repository and type **`resume`**. Any of the three can start or continue a saved task.
+![You agree on a fix in Claude Code. Iris Arc sends it to Codex, Antigravity reviews the change, and the result returns to Claude Code.](site/demo-en.gif)
 
-![Claude Code builds the login form, Codex adds password reset and Antigravity finishes the email template.](site/handoff-en.svg)
+<sub>Recreated from a real 75-second run in a small test repository: Codex wrote the change and Antigravity approved it. The chat is shortened.</sub>
 
-## How Iris Arc keeps context small
-
-Two built-in rules apply automatically. No plugin installation or extra prompt is needed. Only for repositories using automatic handoff, run `iris-arc connect` again in each existing repository to refresh the project instructions. If the updated instructions make a verified coding task `stale`, run `iris-arc recheck --id login` with your own task ID to verify it again.
-
-- **[Caveman](https://github.com/juliusbrussee/caveman)** — Keep only the context needed for the next step. `status` returns up to 2,000 characters per task, including its state and available test counts. Use `--full` for history and details.
-- **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Look for existing code and tests before editing. Reuse helpers, fix the cause with a small change and avoid unnecessary dependencies.
-
-Iris Arc borrows and adapts guidance from both skills for editing and reviewing code. It does not bundle their full plugins or compress private chats.
+- **Questions stay in your chat.** Once you agree on a change, the installed skill tells your agent to run `iris-arc delegate`.
+- **You choose the team.** Pick who leads, who writes the code and who reviews. Name an agent, such as “have agy do it”, to override that for one task.
+- **No extra login.** Iris Arc calls the CLIs already signed in on your computer. It never asks for a key.
 
 ## Quick start
 
@@ -44,7 +41,18 @@ irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | 
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-For manual use, skip this step. To enable automatic handoff, run `iris-arc connect` once in the project. Open another agent in the same repository and type `resume` to continue a saved task.
+The installer then opens `iris-arc setup` and asks a few questions. Press Enter to accept a default. Nothing is written until you confirm.
+
+| Question | Default |
+| --- | --- |
+| Which agents may be called? | All agents found |
+| Who leads? | The agent you have open |
+| Who writes the code? | A different agent, if there is one |
+| Who reviews? | A third agent, if there is one |
+| How much access does each one get? | `workspace`: this repository only |
+| Which apps get the skill? | The agents you allowed |
+
+Restart those apps afterwards. Run `iris-arc setup` again to change an answer, or `iris-arc setup --remove` to undo it. Set `IRIS_ARC_NO_SETUP=1` to skip the questions during installation.
 
 ### Let your agent set it up
 
@@ -56,6 +64,35 @@ If approved, run iris-arc connect --agent <name> in this repo, replacing <name> 
 Tell me which files changed and which agents are available.
 Do not commit or push.
 ```
+
+## Delegate
+
+You normally just say “fix it” in your agent. You can also run it yourself:
+
+```sh
+iris-arc delegate "Make slugify treat underscores like spaces. Add a test."
+iris-arc delegate --to agy --prompt-file task.md
+iris-arc delegate --continue ID "Also cover empty strings"
+```
+
+1. The worker edits the repository and runs the tests it can.
+2. The reviewer reads the change without editing. If it finds problems, they go back to the same worker session, for up to two rounds in total by default.
+3. Your agent gets a short result, checks the diff and reruns the tests.
+
+If the worker hits its limit before changing anything, Iris Arc tries another allowed agent and tells you. If files were already changed, it stops and leaves them for you to check. It never reverts files, and it tells workers not to commit or push unless your task asks for it.
+
+### Access and quota
+
+- `workspace` is the default. Codex can edit and run tests in the repository. Antigravity cannot run commands, so it cannot run tests, and Claude Code may be unable to run some tests.
+- `full` lets an agent run any command on this computer without asking, including outside the repository. It is only on if you choose it: `iris-arc setup --access agy=full`.
+- Every call uses that account’s quota. Delegating moves work to another subscription. It does not promise fewer tokens overall, so tiny edits are better done directly.
+- A worker’s test results are its own claim. Iris Arc labels them that way.
+
+## Switch agents when one hits its limit
+
+![Claude Code builds the login form, Codex adds password reset and Antigravity finishes the email template.](site/handoff-en.svg)
+
+To hand over a saved task, run `iris-arc connect` once in the project. Then open another agent in the same repository and type **`resume`**. Any of the three can start or continue.
 
 <details>
 <summary>Manual mode and multi-file changes</summary>
@@ -76,13 +113,27 @@ For CLI-generated edits, list up to eight exact file paths with `--scope` instea
 
 </details>
 
-## Tools
+## How Iris Arc keeps context small
+
+Two built-in rules apply automatically. No plugin installation or extra prompt is needed. Only for repositories using automatic handoff, run `iris-arc connect` again in each existing repository to refresh the project instructions. If the updated instructions make a verified coding task `stale`, run `iris-arc recheck --id login` with your own task ID to verify it again.
+
+- **[Caveman](https://github.com/juliusbrussee/caveman)** — Keep only the context needed for the next step. `status` returns up to 2,000 characters per task, including its state and available test counts. Use `--full` for history and details.
+- **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Look for existing code and tests before editing. Reuse helpers, fix the cause with a small change and avoid unnecessary dependencies.
+
+Iris Arc borrows and adapts guidance from both skills for editing and reviewing code. It does not bundle their full plugins or compress private chats.
+
+## Commands
 
 Replace `login` with your task ID. Use your own task description in place of `<goal>`.
 
 | Command | What it does |
 | --- | --- |
 | `iris-arc doctor` | Check available agent CLIs |
+| `iris-arc setup` | Choose who may be called, roles, access and skills |
+| `iris-arc delegate "<task>"` | Send a task to the configured worker and review it |
+| `iris-arc jobs` / `job ID` | List delegated jobs or show one in full |
+| `iris-arc wait --id ID` / `cancel --id ID` | Wait for or stop a delegated job |
+| `iris-arc delegate --continue ID "<follow-up>"` | Continue the same worker session |
 | `iris-arc connect --manual` | Use manual mode without automatic resume |
 | `iris-arc connect` | Connect this repository |
 | `iris-arc code "<goal>" --id login --preview` | Preview a new task |
@@ -117,7 +168,6 @@ Switching agents changes who works on the task. To change the project lead, run 
 The v2.0.3 binaries are **3.14–3.37 MiB**. For one verified Windows task with two tests, `status` returned **193 characters**, compared with 2,263 in v2.0.2. `status --full` returned 1,030. This comparison measures JSON length before reconnecting, not billed tokens.
 
 Token counts come from provider responses. Missing counts appear as `unknown`. Shorter status output does not guarantee a lower bill.
-
 
 ## License and credits
 

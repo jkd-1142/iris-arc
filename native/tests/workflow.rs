@@ -21,6 +21,7 @@ impl Repo {
         let result = Command::new(env!("CARGO_BIN_EXE_iris-arc"))
             .current_dir(&self.root)
             .env("STATE_HOME", self._tmp.path().join("state"))
+            .env("LOCALAPPDATA", self._tmp.path().join("local"))
             .args(args)
             .output()
             .unwrap();
@@ -543,6 +544,7 @@ fn direct_events() {
         let mut child = Command::new(env!("CARGO_BIN_EXE_iris-arc"))
             .current_dir(&r.root)
             .env("STATE_HOME", r._tmp.path().join("state"))
+            .env("LOCALAPPDATA", r._tmp.path().join("local"))
             .env_remove("LOCAL_RESUME_ACTIVE")
             .args(["hook", host, &binding])
             .stdin(Stdio::piped())

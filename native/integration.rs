@@ -1,10 +1,43 @@
 use super::*;
 use std::io::Read;
 pub fn doctor() -> V {
-    json!(HOSTS.map(|h|{
- let r=host_command(h).arg("--version").output().ok().filter(|x|x.status.success());
- json!({"host":h,"status":if r.is_some(){"verified"}else{"missing"},"version":r.map(|x|String::from_utf8_lossy(&x.stdout).trim().to_string()),"execution":"unverified"})
- }))
+    let cfg = setup::load_config().unwrap_or_else(|_| setup::default_config());
+    json!(HOSTS.map(|h| {
+        let found = find_host(h);
+        let version = found.as_ref().and_then(|_| {
+            let mut cmd = host_command(h);
+            cmd.arg("--version").env("LOCAL_RESUME_ACTIVE", "1");
+            capture(&mut cmd, "", 15, || false)
+                .ok()
+                .filter(|r| r.0 == 0)
+                .map(|r| r.1.trim().to_string())
+        });
+        let roles: Vec<&str> = cfg["roles"]
+            .as_object()
+            .into_iter()
+            .flat_map(|m| m.iter())
+            .filter(|(_, v)| s(v).split('/').next() == Some(h))
+            .map(|(k, _)| k.as_str())
+            .collect();
+        let allowed = list(&cfg["allow"]).iter().any(|x| x == h);
+        let access = cfg["access"][h].as_str().unwrap_or("workspace");
+        let skill_installed = setup::skill_installed(h);
+        json!({
+            "host": h,
+            "status": match (&found, &version) {
+                (None, _) => "missing",
+                (Some(_), None) => "not-runnable",
+                _ => "verified",
+            },
+            "path": found,
+            "version": version,
+            "role": roles,
+            "allowed": allowed,
+            "access": access,
+            "skillInstalled": skill_installed,
+            "execution": "unverified",
+        })
+    }))
 }
 pub fn connect(db: &Store, a: &Args) -> Result<V> {
     let mode = if a.at(0) == "connect" {
@@ -410,7 +443,7 @@ pub fn secret(x: &str) -> bool {
     }
     false
 }
-fn classify_error(status: &str) -> &'static str {
+pub fn classify_error(status: &str) -> &'static str {
     let lower = status.to_lowercase();
     if lower.contains("quota") || lower.contains("429") || lower.contains("rate limit") {
         "quota"
@@ -517,26 +550,121 @@ pub fn parse_json(x: &str) -> Result<V> {
             .trim(),
     )?)
 }
-fn host_command(h: &str) -> Command {
-    #[cfg(windows)]
-    if h == "codex" {
-        if let Some(home) = env::var_os("LOCALAPPDATA") {
-            let exe=PathBuf::from(home).join("OpenAI/Codex/standalone-0.179.0/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe");
-            if exe.is_file() {
-                let mut cmd = process(exe);
-                for key in [
-                    "CODEX_APP_RUNTIME_CLI_PATH",
-                    "CODEX_WINDOWS_REGISTERED_CORE",
-                    "CODEX_APP_TOOLS_PIPE_PATH",
-                    "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
-                ] {
-                    cmd.env_remove(key);
-                }
-                return cmd;
+/// PATH first, so a normal or npm install wins. Relative PATH entries are
+/// ignored so a repository cannot provide its own "claude".
+pub fn find_host(h: &str) -> Option<PathBuf> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    for dir in env::split_paths(&path).filter(|p| p.is_absolute()) {
+        #[cfg(windows)]
+        for ext in ["exe", "cmd", "bat"] {
+            let candidate = dir.join(format!("{h}.{ext}"));
+            if candidate.is_file() && (ext == "exe" || !stale_redirect(&candidate)) {
+                return Some(candidate);
+            }
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let candidate = dir.join(h);
+            if candidate
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            {
+                return Some(candidate);
             }
         }
     }
-    process(h)
+    #[cfg(windows)]
+    if h == "codex" {
+        return app_codex().or_else(standalone_codex);
+    }
+    None
+}
+/// A batch file whose only job is to run one absolute .exe that is gone, as the
+/// Codex app leaves behind after an update. npm shims use %~dp0 and are kept.
+#[cfg(windows)]
+fn stale_redirect(shim: &Path) -> bool {
+    if !shim.metadata().is_ok_and(|m| m.len() < 4096) {
+        return false;
+    }
+    // A file that is not UTF-8 cannot be judged, so it is left alone.
+    let Ok(text) = fs::read_to_string(shim) else {
+        return false;
+    };
+    let mut lines = text
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.eq_ignore_ascii_case("@echo off"));
+    let (Some(line), None) = (lines.next(), lines.next()) else {
+        return false;
+    };
+    let Some(target) = line
+        .trim_start_matches('@')
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix("%*"))
+        .and_then(|rest| rest.trim_end().strip_suffix('"'))
+    else {
+        return false;
+    };
+    let path = Path::new(target);
+    !target.contains(['"', '%'])
+        && target.to_ascii_lowercase().ends_with(".exe")
+        && path.is_absolute()
+        && !path.is_file()
+}
+/// The Codex app keeps its CLI in a directory named after the build.
+#[cfg(windows)]
+fn app_codex() -> Option<PathBuf> {
+    let root = PathBuf::from(env::var_os("LOCALAPPDATA")?).join("OpenAI/Codex/bin");
+    fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let exe = e.path().join("codex.exe");
+            let meta = exe.metadata().ok().filter(|m| m.is_file())?;
+            Some((meta.modified().ok()?, exe))
+        })
+        .max_by_key(|(modified, _)| *modified)
+        .map(|(_, exe)| exe)
+}
+#[cfg(windows)]
+fn standalone_codex() -> Option<PathBuf> {
+    let root = PathBuf::from(env::var_os("LOCALAPPDATA")?).join("OpenAI/Codex");
+    fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let version: Vec<u64> = name
+                .strip_prefix("standalone-")?
+                .split('.')
+                .map(|p| p.parse().unwrap_or(0))
+                .collect();
+            let exe = e.path().join(
+                "node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
+            );
+            exe.is_file().then_some((version, exe))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, exe)| exe)
+}
+
+/// Windows .cmd shims are run through the standard library, which quotes the
+/// arguments for cmd.exe or refuses them. Prompts always go through stdin.
+pub fn host_command(h: &str) -> Command {
+    let mut cmd = process(find_host(h).unwrap_or_else(|| PathBuf::from(h)));
+    if h == "codex" {
+        for key in [
+            "CODEX_APP_RUNTIME_CLI_PATH",
+            "CODEX_WINDOWS_REGISTERED_CORE",
+            "CODEX_APP_TOOLS_PIPE_PATH",
+            "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+        ] {
+            cmd.env_remove(key);
+        }
+    }
+    cmd
 }
 pub fn standalone(a: &Args) -> Result<V> {
     let check = a.at(1) == "--check";
@@ -621,33 +749,9 @@ pub fn active_agent(a: &Args) -> Result<String> {
 
 pub fn installed_agent() -> String {
     use std::hash::{BuildHasher, RandomState};
-    let path = env::var_os("PATH").unwrap_or_default();
     let available: Vec<_> = HOSTS
         .into_iter()
-        .filter(|h| {
-            let cmd = host_command(h);
-            let program = Path::new(cmd.get_program());
-            if program.is_absolute() {
-                return program.is_file();
-            }
-            env::split_paths(&path)
-                .filter(|p| p.is_absolute())
-                .any(|p| {
-                    let file = p.join(program);
-                    #[cfg(windows)]
-                    {
-                        ["exe", "cmd", "bat"]
-                            .iter()
-                            .any(|ext| file.with_extension(ext).is_file())
-                    }
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        file.metadata()
-                            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-                    }
-                })
-        })
+        .filter(|h| find_host(h).is_some())
         .collect();
     if available.is_empty() {
         return "local".into();

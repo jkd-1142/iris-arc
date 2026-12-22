@@ -102,6 +102,26 @@ pub fn pinned(db: &Store, a: &Args, t: &V, role: &str) -> Result<bool> {
     .iter()
     .any(|src| !src[role].is_null()))
 }
+/// The repository's explicit pin for a role (saved defaults win over .local.json).
+pub fn pin(db: &Store, role: &str) -> Result<Option<String>> {
+    let cfg = Path::new(".local.json");
+    let file: V = if cfg.exists() {
+        serde_json::from_str(&fs::read_to_string(cfg)?)?
+    } else {
+        V::Null
+    };
+    let mut found = None;
+    for src in [&file["roles"], &db.get("defaults")?] {
+        if src.is_null() {
+            continue;
+        }
+        validate(src)?;
+        if let Some(v) = src[role].as_str() {
+            found = Some(v.to_owned());
+        }
+    }
+    Ok(found)
+}
 fn validate(map: &V) -> Result<()> {
     for (k, v) in map.as_object().context("Sai cấu hình vai trò")? {
         ensure!(

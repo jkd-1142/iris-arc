@@ -1,32 +1,29 @@
 <div align="center">
 <img src="site/arc.svg" alt="Iris Arc" width="100%">
 
-Iris Arc là công cụ dòng lệnh giúp Claude Code, Codex và Antigravity tiếp quản cùng một nhiệm vụ lập trình trong một repo Git.
+Trao đổi với một AI, để AI khác viết code. Iris Arc là công cụ dòng lệnh kết nối Claude Code, Codex và Antigravity trong cùng một repo Git, dùng luôn tài khoản bạn đã đăng nhập.
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.0.4-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.1.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+
+[Cài đặt](#bắt-đầu-nhanh) · [Giao việc](#giao-việc) · [Đổi AI](#đổi-ai-khi-hết-hạn-mức) · [Các lệnh](#các-lệnh) · [Cách hoạt động](#cách-hoạt-động)
 
 </div>
 
 Mình thích vibe code những thứ mình cần hoặc đơn giản là thấy hay. Mình có đăng ký cả Claude, ChatGPT và Antigravity, nên lúc code thường chuyển qua lại giữa Claude Code, Codex và Antigravity. Phiền nhất là cứ mỗi lần một AI hết hạn mức, mình lại phải copy từng đoạn chat sang bên kia rồi giải thích từ đầu xem đang làm đến đâu.
 
-Vậy là mình viết **Iris Arc** để đổi AI mà vẫn làm tiếp được ngay chỗ đang dở. Cài thử rồi chia sẻ trải nghiệm với mình nhé!
+Vậy là mình viết **Iris Arc** để đổi AI mà vẫn làm tiếp được ngay chỗ đang dở. Giờ AI mình đang trò chuyện còn giao được phần code cho AI khác, rồi tự kiểm tra kết quả. Cài thử rồi chia sẻ trải nghiệm với mình nhé!
 
-# Agent hết hạn mức? Mở Codex và gõ “làm tiếp”.
+# Trao đổi với một AI. AI khác viết code.
 
-Bạn cũng có thể chuyển sang Claude Code hoặc Antigravity. Chỉ cần mở cùng repo đã kết nối và gõ **`làm tiếp`**. Cả ba đều có thể bắt đầu hoặc tiếp quản nhiệm vụ đã lưu.
+![Bạn chốt cách sửa trong Claude Code. Iris Arc giao cho Codex, Antigravity review thay đổi, rồi kết quả trả về Claude Code.](site/demo-vi.gif)
 
-![Claude Code tạo form đăng nhập, Codex thêm chức năng quên mật khẩu và Antigravity hoàn thiện email.](site/handoff-vi.svg)
+<sub>Dựng lại từ một lần chạy thật dài 75 giây trong repo thử nhỏ: Codex sửa code, Antigravity duyệt. Đoạn chat đã được rút gọn.</sub>
 
-## Cách Iris Arc tiết kiệm token và giữ ngữ cảnh gọn
-
-Hai quy tắc có sẵn luôn bật, không cần cài plugin hay nhắc lại trong prompt. Chỉ với repo dùng tự tiếp quản, chạy lại `iris-arc connect` trong từng repo cũ để cập nhật hướng dẫn cho AI. Nếu việc cập nhật hướng dẫn khiến nhiệm vụ lập trình đã xác minh chuyển sang `stale`, chạy `iris-arc recheck --id login` với ID thực tế để kiểm tra lại.
-
-- **[Caveman](https://github.com/juliusbrussee/caveman)** — Chỉ giữ thông tin cần cho bước tiếp theo. `status` trả tối đa 2.000 ký tự mỗi nhiệm vụ, gồm trạng thái và số liệu kiểm thử nếu có. Thêm `--full` để xem lịch sử và chi tiết.
-- **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Tìm code và test tương tự trước khi sửa. Ưu tiên dùng lại hàm có sẵn, sửa đúng nguyên nhân và tránh thêm thư viện không cần thiết.
-
-Iris Arc mượn và điều chỉnh hướng dẫn từ cả hai skill để áp dụng khi sửa và review code. Iris Arc không đóng gói toàn bộ plugin gốc hay nén lịch sử chat riêng.
+- **Hỏi đáp vẫn ở khung chat của bạn.** Khi đã chốt cách sửa, skill đã cài sẽ hướng dẫn AI đang mở chạy `iris-arc delegate`.
+- **Bạn chọn ai làm gì.** Chọn AI đầu não, AI viết code và AI review. Muốn đổi cho riêng một việc, chỉ cần nói tên, ví dụ “đưa cho agy”.
+- **Không phải đăng nhập thêm.** Iris Arc gọi các CLI đã đăng nhập sẵn trên máy và không hỏi khóa API.
 
 ## Bắt đầu nhanh
 
@@ -44,7 +41,18 @@ irm https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.ps1 | 
 curl -fsSL https://raw.githubusercontent.com/jkd-1142/iris-arc/main/site/install.sh | sh && export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Nếu dùng thủ công, bỏ qua bước này. Để bật tự tiếp quản, chạy `iris-arc connect` một lần trong dự án. Mở AI khác trong cùng repo và gõ `làm tiếp` để tiếp quản nhiệm vụ đã lưu.
+Sau đó trình cài mở `iris-arc setup` và hỏi vài câu. Nhấn Enter để lấy mặc định. Chưa ghi gì cho tới khi bạn xác nhận.
+
+| Câu hỏi | Mặc định |
+| --- | --- |
+| Được gọi những AI nào? | Tất cả AI tìm thấy trên máy |
+| Ai làm đầu não? | AI bạn đang mở |
+| Ai viết code? | Một AI khác, nếu có |
+| Ai review? | AI thứ ba, nếu có |
+| Mỗi AI có quyền gì? | `workspace`: chỉ trong repo này |
+| Cài skill vào app nào? | Các AI bạn cho phép |
+
+Khởi động lại các app đó sau khi cài. Chạy lại `iris-arc setup` để đổi lựa chọn, hoặc `iris-arc setup --remove` để gỡ. Đặt `IRIS_ARC_NO_SETUP=1` nếu muốn bỏ qua phần hỏi khi cài.
 
 ### Để AI cài giúp bạn
 
@@ -56,6 +64,35 @@ Nếu đã đồng ý, chạy iris-arc connect --agent <tên> với <tên> là C
 Báo các tệp đã thay đổi và AI nào khả dụng.
 Không commit hoặc push.
 ```
+
+## Giao việc
+
+Thường bạn chỉ cần nói “sửa đi” với AI đang mở. Bạn cũng có thể tự chạy:
+
+```sh
+iris-arc delegate "Make slugify treat underscores like spaces. Add a test."
+iris-arc delegate --to agy --prompt-file task.md
+iris-arc delegate --continue ID "Also cover empty strings"
+```
+
+1. AI viết code sửa trong repo và chạy những test nó được phép chạy.
+2. AI review đọc thay đổi mà không sửa file. Nếu có lỗi, danh sách lỗi được gửi lại đúng phiên đã viết code, mặc định tổng cộng tối đa hai vòng.
+3. AI đang mở nhận kết quả ngắn gọn, xem lại diff và chạy lại test.
+
+Nếu AI viết code hết hạn mức khi chưa sửa gì, Iris Arc thử một AI khác bạn đã cho phép và báo lại. Nếu đã có file bị sửa, Iris Arc dừng và để nguyên cho bạn kiểm tra. Iris Arc không tự hoàn tác file, và luôn dặn AI không commit hay push trừ khi bạn yêu cầu.
+
+### Quyền và hạn mức
+
+- `workspace` là mặc định. Codex sửa được file và chạy test trong repo. Antigravity không chạy được lệnh nên không chạy được test, còn Claude Code có thể không chạy được một số test.
+- `full` cho AI chạy mọi lệnh trên máy mà không hỏi, kể cả ngoài repo. Quyền này chỉ bật khi bạn tự chọn: `iris-arc setup --access agy=full`.
+- Mỗi lần gọi dùng hạn mức của tài khoản đó. Giao việc giúp chuyển việc sang gói khác, không đảm bảo tổng số token ít hơn. Sửa một hai dòng thì nên làm luôn.
+- Kết quả test do AI viết code báo chỉ là lời của nó, và Iris Arc ghi rõ như vậy.
+
+## Đổi AI khi hết hạn mức
+
+![Claude Code tạo form đăng nhập, Codex thêm chức năng quên mật khẩu và Antigravity hoàn thiện email.](site/handoff-vi.svg)
+
+Để chuyển một nhiệm vụ đã lưu, chạy `iris-arc connect` một lần trong dự án. Sau đó mở AI khác trong cùng repo và gõ **`làm tiếp`**. Cả ba đều có thể bắt đầu hoặc tiếp quản.
 
 <details>
 <summary>Chạy thủ công và sửa nhiều tệp</summary>
@@ -76,13 +113,27 @@ Với CLI AI, dùng `--scope` thay cho `--file` để liệt kê tối đa 8 t�
 
 </details>
 
-## Công cụ
+## Cách Iris Arc tiết kiệm token và giữ ngữ cảnh gọn
+
+Hai quy tắc có sẵn luôn bật, không cần cài plugin hay nhắc lại trong prompt. Chỉ với repo dùng tự tiếp quản, chạy lại `iris-arc connect` trong từng repo cũ để cập nhật hướng dẫn cho AI. Nếu việc cập nhật hướng dẫn khiến nhiệm vụ lập trình đã xác minh chuyển sang `stale`, chạy `iris-arc recheck --id login` với ID thực tế để kiểm tra lại.
+
+- **[Caveman](https://github.com/juliusbrussee/caveman)** — Chỉ giữ thông tin cần cho bước tiếp theo. `status` trả tối đa 2.000 ký tự mỗi nhiệm vụ, gồm trạng thái và số liệu kiểm thử nếu có. Thêm `--full` để xem lịch sử và chi tiết.
+- **[Ponytail](https://github.com/dietrichgebert/ponytail)** — Tìm code và test tương tự trước khi sửa. Ưu tiên dùng lại hàm có sẵn, sửa đúng nguyên nhân và tránh thêm thư viện không cần thiết.
+
+Iris Arc mượn và điều chỉnh hướng dẫn từ cả hai skill để áp dụng khi sửa và review code. Iris Arc không đóng gói toàn bộ plugin gốc hay nén lịch sử chat riêng.
+
+## Các lệnh
 
 Thay `login` bằng ID nhiệm vụ của bạn. Thay `<goal>` bằng yêu cầu của bạn.
 
 | Lệnh | Chức năng |
 | --- | --- |
 | `iris-arc doctor` | Kiểm tra CLI của các AI |
+| `iris-arc setup` | Chọn agent được gọi, vai trò, quyền và skill |
+| `iris-arc delegate "<task>"` | Giao việc cho worker đã cấu hình và review |
+| `iris-arc jobs` / `job ID` | Liệt kê các việc đã giao hoặc xem chi tiết một việc |
+| `iris-arc wait --id ID` / `cancel --id ID` | Đợi hoặc dừng việc đã giao |
+| `iris-arc delegate --continue ID "<yêu cầu tiếp>"` | Tiếp tục phiên của worker |
 | `iris-arc connect --manual` | Chuyển sang chế độ thủ công |
 | `iris-arc connect` | Kết nối repo hiện tại |
 | `iris-arc code "<goal>" --id login --preview` | Xem trước nhiệm vụ mới |
@@ -117,7 +168,6 @@ Thay `login` bằng ID nhiệm vụ của bạn. Thay `<goal>` bằng yêu cầu
 Tệp thực thi v2.0.3 có dung lượng **3,14–3,37 MiB**. Với cùng một nhiệm vụ đã qua hai kiểm thử trên Windows, `status` trả **193 ký tự**, so với 2.263 ký tự ở v2.0.2. `status --full` trả 1.030 ký tự. Đây là độ dài JSON đo trước khi kết nối lại, không phải số token tính phí.
 
 Số token lấy từ phản hồi của nhà cung cấp. Khi thiếu dữ liệu, Iris Arc ghi `unknown`. Báo cáo ngắn hơn không đảm bảo chi phí giảm tương ứng.
-
 
 ## Giấy phép và ghi công
 

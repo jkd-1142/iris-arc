@@ -302,6 +302,16 @@ fn consult(
     a: &Args,
     cancel: &impl Fn() -> bool,
 ) -> Result<Vec<V>> {
+    consult_with(db, key, t, a, cancel, |h, m, p, c| ai(h, m, p, c))
+}
+fn consult_with(
+    db: &Store,
+    key: &str,
+    t: &mut V,
+    a: &Args,
+    cancel: &impl Fn() -> bool,
+    call: impl Fn(&str, &str, &str, &dyn Fn() -> bool) -> Result<V>,
+) -> Result<Vec<V>> {
     let pin = s(&t["effective"]["implementer"]).to_owned();
     let (host, model) = pin.split_once('/').unwrap_or((&pin, ""));
     let sources = proposal::sources(t)?;
@@ -311,11 +321,26 @@ fn consult(
         ensure!(
             matches!(adapter.as_str(), "cli" | "real" | "native")
                 && split(a.opt("--allow-host")).contains(&host),
-            "Chưa cấp quyền gọi CLI"
+            "Chưa cấp quyền gọi CLI. Thêm --allow-host {host}"
+        );
+        ensure!(
+            a.has("--include-source"),
+            "Missing --include-source. This flag sends code excerpts to the provider."
         );
         t["unresolved"] = json!({"host":host,"digest":hash(&prompt)});
         db.put(key, t)?;
-        let v = ai(host, model, &prompt, cancel)?;
+        let v = match call(host, model, &prompt, cancel) {
+            Ok(v) => v,
+            Err(e) => {
+                if let Some(state) = definitive_error(&e, host) {
+                    t["reason"] =
+                        json!({"state":state,"source":"provider","host":host,"role":"implementer"});
+                    t["unresolved"] = V::Null;
+                    db.put(key, t)?;
+                }
+                return Err(e);
+            }
+        };
         t["tokens"] = v["tokens"].clone();
         let mut calls = list(&t["editUsage"]);
         calls.push(json!({"host":host,"tokens":v["tokens"]}));
@@ -393,7 +418,13 @@ pub fn execute(
                 plan = missing::modules(t)?
             }
             if plan.is_empty() {
-                plan = infer(t, &cancel)?
+                if t["engine"] == "search" {
+                    plan = infer(t, &cancel)?
+                } else {
+                    bail!(
+                        "No matching example or module for this goal. Pass --adapter cli --allow-host <host> (with --include-source) to use an AI host, or --engine search to run mutation search."
+                    );
+                }
             }
         } else {
             ensure!(!s(&t["test"]).is_empty(), "Thiếu --test");
@@ -595,4 +626,55 @@ fn verify_isolated(path: &Path, old: &str, body: &str) -> Result<V> {
     git(&["worktree", "remove", "--force", dir])?;
     result?;
     Ok(json!({"target":path,"verified":true,"after":hash(body)}))
+}
+
+#[cfg(test)]
+#[test]
+fn consult_definitive_vs_unknown_errors() {
+    let _guard = TEST_CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Store {
+        db: rusqlite::Connection::open(tmp.path().join("state.db")).unwrap(),
+        root: tmp.path().to_path_buf(),
+        dir: tmp.path().to_path_buf(),
+        project: "test".into(),
+    };
+    db.db
+        .execute_batch("CREATE TABLE IF NOT EXISTS records(k TEXT PRIMARY KEY,v TEXT)")
+        .unwrap();
+    let f = "sample.js";
+    fs::write(tmp.path().join(f), "const x = 1;").unwrap();
+    let prev = env::current_dir().unwrap();
+    env::set_current_dir(tmp.path()).unwrap();
+    let args = Args(vec![
+        "--allow-host".into(),
+        "agy".into(),
+        "--include-source".into(),
+    ]);
+    for (err_msg, cleared, expected_state) in [
+        ("agy quota", true, Some("quota")),
+        ("agy auth", true, Some("auth")),
+        ("agy unverified", false, None),
+    ] {
+        let mut t = json!({
+            "goal": "update x",
+            "target": f,
+            "scope": f,
+            "adapter": "cli",
+            "effective": {"implementer": "agy"},
+        });
+        let res = consult_with(&db, "task:t", &mut t, &args, &|| false, |_, _, _, _| {
+            bail!("{err_msg}")
+        });
+        assert!(res.is_err());
+        let saved = db.get("task:t").unwrap();
+        assert_eq!(saved["unresolved"].is_null(), cleared, "{err_msg}");
+        if let Some(st) = expected_state {
+            assert_eq!(saved["reason"]["state"], st);
+            assert_eq!(saved["reason"]["source"], "provider");
+            assert_eq!(saved["reason"]["host"], "agy");
+            assert_eq!(saved["reason"]["role"], "implementer");
+        }
+    }
+    env::set_current_dir(prev).unwrap();
 }

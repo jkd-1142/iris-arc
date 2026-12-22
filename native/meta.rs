@@ -86,6 +86,22 @@ pub fn roles(db: &Store, a: &Args, t: &V, host: &str) -> Result<V> {
     }
     Ok(pins)
 }
+pub fn pinned(db: &Store, a: &Args, t: &V, role: &str) -> Result<bool> {
+    let cfg = Path::new(a.val("--config", ".local.json"));
+    let config: V = if cfg.exists() || a.has("--config") {
+        serde_json::from_str(&fs::read_to_string(cfg)?)?
+    } else {
+        json!({})
+    };
+    Ok([
+        &config["roles"],
+        &db.get("defaults")?,
+        &t["roles"],
+        &a.json("--override")?,
+    ]
+    .iter()
+    .any(|src| !src[role].is_null()))
+}
 fn validate(map: &V) -> Result<()> {
     for (k, v) in map.as_object().context("Sai cấu hình vai trò")? {
         ensure!(

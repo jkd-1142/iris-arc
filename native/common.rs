@@ -440,3 +440,5 @@ pub const BUILTINS: [&str; 3] = ["auto-complete", "caveman", "ponytail"];
 pub fn worker_rules() -> String {
     format!("{CAVEMAN} {PONYTAIL}")
 }
+#[cfg(test)]
+pub static TEST_CWD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

@@ -100,6 +100,7 @@ Replace `login` with your task ID. Use your own task description in place of `<g
 | `iris-arc report --id login` | Show results and token usage by agent |
 | `iris-arc cancel --id login` | Request cancellation |
 | `iris-arc resume --id login --retry-cancelled` | Reopen a cancelled task |
+| `iris-arc resume --id login --retry-unresolved` | Clear an unresolved CLI call after checking the previous session |
 
 ## How it works
 

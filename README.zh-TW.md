@@ -99,6 +99,7 @@ iris-arc resume --id shipping --host agy --apply --include-source --allow-host a
 | `iris-arc report --id login` | 查看結果與各助手的 token 用量 |
 | `iris-arc cancel --id login` | 要求取消 |
 | `iris-arc resume --id login --retry-cancelled` | 重新開啟已取消的任務 |
+| `iris-arc resume --id login --retry-unresolved` | 確認前一次工作階段後，清除未決的 CLI 呼叫狀態 |
 
 ## 運作方式
 

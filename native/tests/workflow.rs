@@ -88,9 +88,293 @@ fn infer() {
     let r = Repo::new();
     r.init();
     assert_eq!(
-        r.call(&["code", "fix sum", "--test", "f.test.js"])["state"],
+        r.call(&[
+            "code",
+            "fix sum",
+            "--test",
+            "f.test.js",
+            "--engine",
+            "search"
+        ])["state"],
         "verified"
     )
+}
+#[test]
+fn no_false_verified_without_engine_search() {
+    let r = Repo::new();
+    r.init();
+    let v = r.call(&["code", "Add a login form", "--test", "f.test.js"]);
+    assert_eq!(v["state"], "blocked");
+    let err = v["error"].as_str().unwrap();
+    assert!(err.contains("--adapter cli"), "{err}");
+    assert!(err.contains("--allow-host"), "{err}");
+    assert!(err.contains("--engine search"), "{err}");
+    assert_eq!(
+        fs::read_to_string(r.root.join("f.js")).unwrap(),
+        "module.exports=(a,b)=>a-b"
+    );
+}
+#[test]
+fn missing_module_requires_goal_mention_or_search() {
+    let r = Repo::new();
+    r.put(
+        "module.test.mjs",
+        r#"import test from 'node:test'
+import assert from 'node:assert/strict'
+import {unique} from './src/unique.mjs'
+test('arrays',()=>{
+ assert.deepEqual(unique([1,2,1]), [1,2])
+ assert.deepEqual(unique([4,1,3,4]), [4,1,3])
+})
+"#,
+    );
+    let blocked = r.call(&["code", "Add a login form"]);
+    assert_eq!(blocked["state"], "blocked");
+    assert!(!r.root.join("src/unique.mjs").exists());
+    assert_eq!(
+        r.call(&["code", "Add a login form", "--engine", "search"])["state"],
+        "verified"
+    );
+}
+#[test]
+fn blind_approval_refused_without_include_source() {
+    let r = Repo::new();
+    r.init();
+    let v = r.call(&[
+        "run",
+        "--file",
+        "f.js",
+        "--test",
+        "f.test.js",
+        "--from",
+        "a-b",
+        "--to",
+        "a+b",
+        "--adapter",
+        "cli",
+        "--host",
+        "agy",
+        "--allow-host",
+        "agy",
+    ]);
+    assert_eq!(v["state"], "blocked");
+    let err = v["error"].as_str().unwrap();
+    assert!(err.contains("--include-source"), "{err}");
+    assert!(err.to_lowercase().contains("excerpt"), "{err}");
+    assert!(v["unresolved"].is_null());
+}
+#[test]
+fn resume_missing_allow_host_prints_flag_without_unresolved() {
+    let r = Repo::new();
+    r.init();
+    let v = r.call(&[
+        "run",
+        "--file",
+        "f.js",
+        "--test",
+        "f.test.js",
+        "--from",
+        "a-b",
+        "--to",
+        "a+b",
+        "--id",
+        "consent",
+        "--adapter",
+        "cli",
+        "--host",
+        "agy",
+    ]);
+    assert_eq!(v["state"], "blocked");
+    let err = v["error"].as_str().unwrap();
+    assert!(err.contains("--allow-host agy"), "{err}");
+    assert!(v["unresolved"].is_null());
+    let resumed = r.call(&["resume", "--id", "consent", "--host", "claude"]);
+    assert_eq!(resumed["state"], "blocked");
+    let rerr = resumed["error"].as_str().unwrap();
+    assert!(rerr.contains("--allow-host claude"), "{rerr}");
+    assert!(resumed["unresolved"].is_null());
+}
+#[test]
+fn resume_with_host_moves_unpinned_implementer_and_quota_auth_roles() {
+    let r = Repo::new();
+    r.init();
+    // Establish agy as lead via connect.
+    assert_eq!(r.call(&["connect", "--agent", "agy"])["lead"], "agy");
+    // Create a task with preview so no provider call happens.
+    let created = r.call(&[
+        "run",
+        "--file",
+        "f.js",
+        "--test",
+        "f.test.js",
+        "--from",
+        "a-b",
+        "--to",
+        "a+b",
+        "--id",
+        "handoff",
+        "--preview",
+        "--host",
+        "agy",
+    ]);
+    assert_eq!(created["effective"]["lead"], "agy");
+    assert_eq!(created["effective"]["implementer"], "agy");
+    // Resume with --host claude: unpinned implementer moves to claude; lead stays agy.
+    let resumed = r.call(&["resume", "--id", "handoff", "--host", "claude", "--apply"]);
+    assert_eq!(resumed["state"], "verified");
+    assert_eq!(resumed["owner"], "claude");
+    assert_eq!(resumed["effective"]["implementer"], "claude");
+    assert_eq!(resumed["effective"]["lead"], "agy");
+    assert_eq!(r.call(&["roles"])["lead"], "agy");
+}
+#[test]
+fn retry_unresolved_requires_id_and_records_history() {
+    let r = Repo::new();
+    r.init();
+    r.call(RUN);
+    // Inject unresolved directly into sqlite state.db.
+    let state_dir = r.call(&["state-dir"]);
+    let db_path = PathBuf::from(state_dir.as_str().unwrap()).join("state.db");
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let raw: String = conn
+        .query_row("SELECT v FROM records WHERE k='task:add'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let mut task: Value = serde_json::from_str(&raw).unwrap();
+    task["unresolved"] = serde_json::json!({"host":"agy","digest":"abc","id":"old-job"});
+    task["jobs"] = serde_json::json!({
+        "old-job": {"id":"old-job","host":"agy","role":"reviewer","state":"running"}
+    });
+    conn.execute(
+        "UPDATE records SET v=? WHERE k='task:add'",
+        [task.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+
+    // Without --retry-unresolved, stays blocked and error mentions the command.
+    let blocked = r.call(&["resume", "--id", "add"]);
+    assert_eq!(blocked["state"], "blocked");
+    assert!(blocked["error"]
+        .as_str()
+        .unwrap()
+        .contains("--retry-unresolved"));
+
+    // Without --id, refused.
+    let no_id = r.call(&["resume", "--retry-unresolved"]);
+    assert_eq!(no_id["state"], "blocked");
+    assert!(no_id["error"].as_str().unwrap().contains("--id"));
+
+    // With --id and --retry-unresolved, clears unresolved, abandons old job, records history.
+    let ok = r.call(&["resume", "--id", "add", "--retry-unresolved", "--apply"]);
+    assert_eq!(ok["state"], "verified");
+    assert!(ok["unresolved"].is_null());
+    assert_eq!(ok["jobs"]["old-job"]["state"], "abandoned");
+    assert!(ok["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|h| h["event"] == "retry-unresolved"));
+
+    // Repeating resume after verified must stay verified (legacy() must not revive abandoned job).
+    let again = r.call(&["resume", "--id", "add"]);
+    assert_eq!(again["state"], "verified");
+    assert!(again["unresolved"].is_null());
+}
+#[test]
+fn definitive_quota_auth_handoff_moves_pinned_roles_not_lead_or_override() {
+    let r = Repo::new();
+    r.init();
+    assert_eq!(r.call(&["connect", "--agent", "agy"])["lead"], "agy");
+    // Pin implementer and reviewer to agy, create preview task.
+    let created = r.call(&[
+        "run",
+        "--file",
+        "f.js",
+        "--test",
+        "f.test.js",
+        "--from",
+        "a-b",
+        "--to",
+        "a+b",
+        "--id",
+        "quota-move",
+        "--preview",
+        "--roles",
+        r#"{"implementer":"agy","reviewer":"agy"}"#,
+    ]);
+    assert_eq!(created["state"], "preview");
+    // Simulate a definitive provider quota error on agy.
+    let state_dir = r.call(&["state-dir"]);
+    let db_path = PathBuf::from(state_dir.as_str().unwrap()).join("state.db");
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let raw: String = conn
+        .query_row(
+            "SELECT v FROM records WHERE k='task:quota-move'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut task: Value = serde_json::from_str(&raw).unwrap();
+    task["reason"] = serde_json::json!({
+        "state": "quota",
+        "source": "provider",
+        "host": "agy",
+        "role": "implementer"
+    });
+    task["unresolved"] = Value::Null;
+    conn.execute(
+        "UPDATE records SET v=? WHERE k='task:quota-move'",
+        [task.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+
+    // Resume on claude with explicit --override keeping reviewer on codex.
+    let resumed = r.call(&[
+        "resume",
+        "--id",
+        "quota-move",
+        "--host",
+        "claude",
+        "--override",
+        r#"{"reviewer":"codex"}"#,
+        "--apply",
+    ]);
+    assert_eq!(resumed["state"], "verified");
+    assert_eq!(resumed["effective"]["implementer"], "claude");
+    assert_eq!(resumed["effective"]["reviewer"], "codex");
+    assert_eq!(resumed["effective"]["lead"], "agy");
+    assert_eq!(r.call(&["roles"])["lead"], "agy");
+
+    // Clear reason (simulating subsequent success/overwrite) and confirm persisted takeover
+    // stays on claude while the one-off --override for reviewer was NOT persisted.
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let raw: String = conn
+        .query_row(
+            "SELECT v FROM records WHERE k='task:quota-move'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut task: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(task["roles"]["implementer"], "claude");
+    assert_eq!(task["roles"]["reviewer"], "agy");
+    assert!(task["roles"]["lead"].is_null());
+    task["reason"] = Value::Null;
+    task["state"] = serde_json::json!("preview");
+    conn.execute(
+        "UPDATE records SET v=? WHERE k='task:quota-move'",
+        [task.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+
+    let next = r.call(&["resume", "--id", "quota-move", "--host", "claude"]);
+    assert_eq!(next["effective"]["implementer"], "claude");
+    assert_eq!(next["effective"]["reviewer"], "agy");
+    assert_eq!(next["effective"]["lead"], "agy");
 }
 #[test]
 fn stop() {
@@ -420,6 +704,8 @@ require('node:test')('sum',()=>{
         "f.test.js",
         "--id",
         "add",
+        "--engine",
+        "search",
         "--preview",
     ];
     assert_eq!(r.call(&args)["state"], "preview");

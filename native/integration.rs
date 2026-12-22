@@ -246,8 +246,184 @@ pub fn hook(a: &Args) -> Result<V> {
         json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":message}})
     })
 }
+pub fn definitive_error(err: &anyhow::Error, host: &str) -> Option<&'static str> {
+    let msg = err.to_string();
+    if msg == format!("{host} quota") {
+        Some("quota")
+    } else if msg == format!("{host} auth") {
+        Some("auth")
+    } else {
+        None
+    }
+}
+fn extract_value(tail: &str) -> &str {
+    let bytes = tail.as_bytes();
+    let mut i = 0;
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'"' | b'`' => quote = Some(b),
+            b'\'' => {
+                // Skip Rust lifetime tokens such as &'a so they don't open a string.
+                let is_lifetime = i > 0 && bytes[i - 1] == b'&';
+                if !is_lifetime {
+                    quote = Some(b);
+                }
+            }
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            }
+            b'\n' | b'\r' => break,
+            b';' | b',' if depth == 0 => break,
+            b'/' if depth == 0
+                && i + 1 < bytes.len()
+                && (bytes[i + 1] == b'/' || bytes[i + 1] == b'*') =>
+            {
+                break;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    tail[..i].trim()
+}
+
+fn has_nonempty_quoted_literal(val: &str) -> bool {
+    let bytes = val.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let is_quote = matches!(b, b'"' | b'`') || (b == b'\'' && !(i > 0 && bytes[i - 1] == b'&'));
+        if is_quote {
+            let start = i + 1;
+            let mut j = start;
+            let mut escaped = false;
+            while j < bytes.len() {
+                if escaped {
+                    escaped = false;
+                } else if bytes[j] == b'\\' {
+                    escaped = true;
+                } else if bytes[j] == b {
+                    break;
+                }
+                j += 1;
+            }
+            if j > start || j == bytes.len() {
+                return true;
+            }
+            i = j + 1;
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn is_safe_value(val: &str, key: &str, op: &str, spaced: bool) -> bool {
+    use std::sync::OnceLock;
+    static SAFE_ENV_CALL: OnceLock<regex::Regex> = OnceLock::new();
+    static SAFE_ATOM: OnceLock<regex::Regex> = OnceLock::new();
+
+    if val.is_empty() || matches!(val, "\"\"" | "''" | "``") {
+        return true;
+    }
+    if has_nonempty_quoted_literal(val) {
+        let env_call = SAFE_ENV_CALL.get_or_init(|| {
+            regex::Regex::new(
+                r#"^(?:(?:ENV|env|os\.environ)\[\s*['"][A-Za-z0-9_]+['"]\s*\]|(?:os\.getenv|os\.environ\.get|std::env::var|env::var|Deno\.env\.get)\(\s*['"][A-Za-z0-9_]+['"]\s*\))$"#,
+            )
+            .unwrap()
+        });
+        return env_call.is_match(val);
+    }
+    let is_env_style = op == "=" && !spaced && key == key.to_ascii_uppercase();
+    if is_env_style {
+        return false;
+    }
+    let atom = SAFE_ATOM.get_or_init(|| {
+        regex::Regex::new(
+            r"^(?:Option<[^<>]+>|(?:&(?:'[A-Za-z_][A-Za-z0-9_]*\s+)?(?:mut\s+)?)?(?:string|String|str|bytes|number|boolean|bool|any|unknown|never|void|null|undefined|None|true|false)\??|[A-Za-z_][A-Za-z_]*|[A-Za-z_][A-Za-z0-9_]*(?:(?:\??\.|::)[A-Za-z_][A-Za-z0-9_]*)+|[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)*\([^)\n]*\))$",
+        )
+        .unwrap()
+    });
+    let stripped = val.strip_prefix("await ").unwrap_or(val).trim();
+    if stripped.is_empty() {
+        return false;
+    }
+    stripped
+        .split("??")
+        .flat_map(|part| part.split('|'))
+        .map(str::trim)
+        .all(|part| !part.is_empty() && atom.is_match(part))
+}
+
 pub fn secret(x: &str) -> bool {
-    regex::Regex::new(r"(?i)(bearer\s+|sk-|gh[pousr]_|github_pat_)\S+|(?:password|token|secret|api[_-]?key)\s*[:=]\s*\S+").unwrap().is_match(x)
+    use std::sync::OnceLock;
+    static PREFIX: OnceLock<regex::Regex> = OnceLock::new();
+    static ASSIGN: OnceLock<regex::Regex> = OnceLock::new();
+
+    let prefix = PREFIX.get_or_init(|| {
+        regex::Regex::new(
+            r"(?i)\b(?:sk-|gh[pousr]_|github_pat_)\S+|\bbearer\s+[A-Za-z0-9._~+/=-]{16,}",
+        )
+        .unwrap()
+    });
+    if prefix.is_match(x) {
+        return true;
+    }
+
+    let assign = ASSIGN.get_or_init(|| {
+        regex::Regex::new(
+            r#"(?i)(?P<key>[A-Za-z0-9_-]*(?:password|token|secret|api[_-]?key))["']?\??(?P<ws1>\s*)(?P<op>[:=])(?P<ws2>\s*)"#,
+        )
+        .unwrap()
+    });
+    for cap in assign.captures_iter(x) {
+        let m = cap.get(0).unwrap();
+        let tail = &x[m.end()..];
+        if tail.starts_with('=') {
+            continue;
+        }
+        let val = extract_value(tail);
+        let spaced = !cap["ws1"].is_empty() && !cap["ws2"].is_empty();
+        if !is_safe_value(val, &cap["key"], &cap["op"], spaced) {
+            return true;
+        }
+    }
+    false
+}
+fn classify_error(status: &str) -> &'static str {
+    let lower = status.to_lowercase();
+    if lower.contains("quota") || lower.contains("429") || lower.contains("rate limit") {
+        "quota"
+    } else if regex::Regex::new(
+        r"\b(?:auth|authentication|unauthenticated|unauthorized|login|logged\s+out|sign\s+in|401)\b",
+    )
+    .unwrap()
+    .is_match(&lower)
+    {
+        "auth"
+    } else {
+        "unverified"
+    }
 }
 pub fn ai(h: &str, model: &str, prompt: &str, cancel: impl Fn() -> bool) -> Result<V> {
     ensure!(
@@ -327,16 +503,7 @@ pub fn ai(h: &str, model: &str, prompt: &str, cancel: impl Fn() -> bool) -> Resu
         }
     }
     if code != 0 || reply.is_empty() {
-        let state = if status.contains("quota")
-            || status.contains("429")
-            || status.contains("rate limit")
-        {
-            "quota"
-        } else if status.contains("login") || status.contains("auth") {
-            "auth"
-        } else {
-            "unverified"
-        };
+        let state = classify_error(&status);
         bail!("{h} {state}")
     }
     ensure!(!secret(&reply), "Phản hồi chứa bí mật");
@@ -487,4 +654,145 @@ pub fn installed_agent() -> String {
     }
     let index = RandomState::new().hash_one(uid()) as usize % available.len();
     available[index].to_owned()
+}
+#[test]
+fn secret_table() {
+    // Ordinary code that must be allowed.
+    let allowed = [
+        "token: string",
+        "password: String",
+        "password = input.value",
+        "const token = getToken()",
+        "token = process.env.API_KEY",
+        "const api_key = os.getenv(\"API_KEY\")",
+        "let secret = std::env::var(\"APP_SECRET\")",
+        "const token = ENV[\"TOKEN\"]",
+        "let password = \"\"",
+        "token: ''",
+        "password: string | null",
+        "token?: string;",
+        "secret: Option<String>",
+        "if (password === input.value) {}",
+        "const task = \"task-manager\"",
+        "Authorization: Bearer tok",
+        "let token = null",
+        "const token = incoming",
+        "accessToken: string",
+        "dbPassword = input.value",
+        "\"password\": \"\"",
+        "function login(user: string, password: string): Promise<void> {",
+        "const login = (password: string) => {",
+        "fn login(password: &str) -> Result<()> {",
+        "struct User { password: Option<&'a str> }",
+        "def login(password: str) -> bool:",
+        "const token = await getToken();",
+        "const token = req.body?.token ?? null;",
+        "let password = String::new();",
+        "token: string, // session token",
+        "accessToken: string /* session */",
+        "return { token: user.token, password: hash };",
+    ];
+    for case in allowed {
+        assert!(!secret(case), "expected allowed: {case}");
+    }
+
+    // Real-looking secrets built at runtime from pieces.
+    let sk = ["sk", "-", "demo", "1234567890", "abcdef"].concat();
+    let ghp = ["ghp", "_", "demo", "1234567890", "abcdef"].concat();
+    let gho = ["gho", "_", "demo", "1234567890", "abcdef"].concat();
+    let ghu = ["ghu", "_", "demo", "1234567890", "abcdef"].concat();
+    let ghs = ["ghs", "_", "demo", "1234567890", "abcdef"].concat();
+    let ghr = ["ghr", "_", "demo", "1234567890", "abcdef"].concat();
+    let pat = ["github", "_pat_", "demo", "1234567890"].concat();
+    let bearer = ["Bearer ", "abcd1234", "efgh5678", "ijkl9012"].concat();
+    let q_pw = ["password = \"", "hunter", "2\""].concat();
+    let q_tok = ["token: '", "myval", "ue'"].concat();
+    let q_sec = ["secret = \"", "top", "val\""].concat();
+    let q_key = ["api_key = \"", "xyz", "987\""].concat();
+    let env_pw = ["PASS", "WORD=", "super", "value"].concat();
+    let env_tok = ["TOK", "EN=", "abc-def-ghi"].concat();
+    let env_key = ["API_KEY=", "9f8e7d", "6c5b4a"].concat();
+    let ambig = ["token: ", "s3cr", "3t"].concat();
+    let db_env = ["DB_PASS", "WORD=", "demo", "val"].concat();
+    let db_q = ["dbPass", "word = \"", "demo", "val\""].concat();
+    let acc_q = ["access", "Token: \"", "demo", "val\""].concat();
+    let auth_q = ["auth_", "token = \"", "demo", "val\""].concat();
+    let multi_semi = ["token = getToken(); pass", "word = \"", "demo", "val\""].concat();
+    let multi_obj = ["{token: string, pass", "word: \"", "demo", "val\"}"].concat();
+    let json_q = ["\"pass", "word\": \"", "demo", "val\""].concat();
+    let fn_def_q = ["function login(pass", "word = \"", "demo", "val\") {"].concat();
+    let py_ann_q = ["pass", "word: str = \"", "demo", "val\""].concat();
+    let or_q = ["const token = getToken() || \"", "demo", "val\";"].concat();
+    let tern_q = ["const token = cond ? x : \"", "demo", "val\";"].concat();
+    let dec_q = [
+        "const token = await decode(\"",
+        "abcd1234",
+        "efgh5678",
+        "ijkl9012",
+        "\");",
+    ]
+    .concat();
+    for case in [
+        sk.as_str(),
+        ghp.as_str(),
+        gho.as_str(),
+        ghu.as_str(),
+        ghs.as_str(),
+        ghr.as_str(),
+        pat.as_str(),
+        bearer.as_str(),
+        q_pw.as_str(),
+        q_tok.as_str(),
+        q_sec.as_str(),
+        q_key.as_str(),
+        env_pw.as_str(),
+        env_tok.as_str(),
+        env_key.as_str(),
+        ambig.as_str(),
+        db_env.as_str(),
+        db_q.as_str(),
+        acc_q.as_str(),
+        auth_q.as_str(),
+        multi_semi.as_str(),
+        multi_obj.as_str(),
+        json_q.as_str(),
+        fn_def_q.as_str(),
+        py_ann_q.as_str(),
+        or_q.as_str(),
+        tern_q.as_str(),
+        dec_q.as_str(),
+    ] {
+        assert!(secret(case), "expected rejected: {case}");
+    }
+}
+#[test]
+fn ai_auth_error_classification() {
+    for msg in ["author not found", "authored by", "authoritative source"] {
+        assert_eq!(
+            classify_error(msg),
+            "unverified",
+            "should not classify as auth: {msg}"
+        );
+    }
+    for msg in [
+        "auth failed",
+        "authentication required",
+        "401 unauthorized",
+        "please login",
+        "not logged out",
+        "sign in required",
+    ] {
+        assert_eq!(
+            classify_error(msg),
+            "auth",
+            "should classify as auth: {msg}"
+        );
+    }
+    for msg in ["quota exceeded", "HTTP 429", "rate limit hit"] {
+        assert_eq!(
+            classify_error(msg),
+            "quota",
+            "should classify as quota: {msg}"
+        );
+    }
 }

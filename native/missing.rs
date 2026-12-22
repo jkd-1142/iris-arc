@@ -26,6 +26,12 @@ pub fn modules(t: &V) -> Result<Vec<V>> {
             if !local::permitted(t, &target) || safe(&target)?.exists() {
                 continue;
             }
+            if t["engine"] != "search"
+                && !regex::Regex::new(&format!(r"\b{}\b", regex::escape(&m[1])))?
+                    .is_match(s(&t["goal"]))
+            {
+                continue;
+            }
             let mut goal = vec![];
             for line in suite.lines() {
                 if let Some(case) = checks.captures(line) {

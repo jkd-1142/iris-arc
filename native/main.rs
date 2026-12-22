@@ -60,7 +60,7 @@ fn run(mut a: Args) -> Result<V> {
             return Ok(V::Null);
         }
         "" | "--help" | "help" => {
-            println!("iris-arc doctor | connect [--manual] [--agent claude|codex|agy] | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--scope a.js,b.js] [--test FILE] [--preview] [--background]\niris-arc resume --id ID --retry-cancelled\niris-arc hook claude --diagnose\niris-arc status [--id ID] [--full]\niris-arc skills list | skills inspect NAME\niris-arc resume | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
+            println!("iris-arc doctor | connect [--manual] [--agent claude|codex|agy] | hooks | hosts | roles | skills | memory\niris-arc run --file FILE --from TEXT --to TEXT --test FILE\niris-arc code GOAL [--scope a.js,b.js] [--test FILE] [--preview] [--background]\niris-arc resume --id ID [--retry-cancelled] [--retry-unresolved]\niris-arc hook claude --diagnose\niris-arc status [--id ID] [--full]\niris-arc skills list | skills inspect NAME\niris-arc resume | report | wait | cancel | recheck [--id ID]\niris-arc via HOST \"làm tiếp\"");
             return Ok(V::Null);
         }
         "state-dir" => return Ok(json!(Store::location()?.2)),
@@ -265,9 +265,19 @@ fn run(mut a: Args) -> Result<V> {
         return Ok(json!({"state":"running","watch":t["worker"]}));
     }
     t["worker"] = V::Null;
-    if t["unresolved"].is_object() {
+    if cmd == "resume" && a.has("--retry-unresolved") {
+        ensure!(!id.is_empty(), "--retry-unresolved cần --id ID");
+    }
+    let retry_unresolved = t["unresolved"].is_object()
+        && a.at(0) == "resume"
+        && !id.is_empty()
+        && a.has("--retry-unresolved");
+    if t["unresolved"].is_object() && !retry_unresolved {
         t["state"] = json!("blocked");
-        t["error"]=json!(format!("Chưa rõ kết quả CLI. Xem iris-arc report --id {} và kiểm tra phiên AI cũ trước khi gửi lại.",s(&t["id"])));
+        let tid = s(&t["id"]);
+        t["error"] = json!(format!(
+            "Chưa rõ kết quả CLI. Xem iris-arc report --id {tid} và kiểm tra phiên AI cũ trước khi gửi lại với iris-arc resume --id {tid} --retry-unresolved."
+        ));
         return Ok(summary(&t));
     }
     let reopen = t["state"] == "cancelled"
@@ -349,10 +359,49 @@ fn run(mut a: Args) -> Result<V> {
     } else {
         host
     };
+    if cmd == "resume" && a.has("--host") {
+        let overrides = a.json("--override")?;
+        if !meta::pinned(&db, &a, &t, "implementer")? {
+            roles["implementer"] = json!(host);
+        }
+        if matches!(s(&t["reason"]["state"]), "quota" | "auth") {
+            let failed_host = s(&t["reason"]["host"]).to_owned();
+            if HOSTS.contains(&failed_host.as_str()) && failed_host != host {
+                for r in ROLES {
+                    if r == "lead" || !overrides[r].is_null() {
+                        continue;
+                    }
+                    if s(&roles[r]).split('/').next() == Some(failed_host.as_str()) {
+                        roles[r] = json!(host);
+                        if !t["roles"].is_object() {
+                            t["roles"] = json!({});
+                        }
+                        t["roles"][r] = json!(host);
+                    }
+                }
+            }
+        }
+    }
     t["effective"] = roles;
     if let Some(v) = meta::choose(&db, &mut t, &a)? {
         db.put(&key, &t)?;
         return Ok(v);
+    }
+    if retry_unresolved {
+        let previous = t["unresolved"].take();
+        if let Some(jobs) = t["jobs"].as_object_mut() {
+            for job in jobs.values_mut() {
+                if job["approved"].is_null()
+                    && matches!(s(&job["state"]), "unverified" | "running" | "submitted")
+                {
+                    job["state"] = json!("abandoned");
+                }
+            }
+        }
+        t["history"]
+            .as_array_mut()
+            .context("Thiếu lịch sử")?
+            .push(json!({"at":now(),"host":host,"event":"retry-unresolved","previous":previous}));
     }
     t["owner"] = json!(host);
     t["generation"] = json!(n(&t["generation"]) + 1);
@@ -415,12 +464,19 @@ fn measured(v: &V) -> Option<u64> {
     v.as_u64().filter(|x| *x <= 9007199254740991)
 }
 fn tokens(v: &V) -> Option<u64> {
-    measured(v)
-        .or_else(|| measured(&v["total_tokens"]))
-        .or_else(|| {
-            let sum = measured(&v["input_tokens"])?.checked_add(measured(&v["output_tokens"])?)?;
-            measured(&json!(sum))
-        })
+    if let Some(n) = measured(v) {
+        return Some(n);
+    }
+    if let Some(total) = v.get("total_tokens").filter(|x| !x.is_null()) {
+        return measured(total);
+    }
+    let mut sum = measured(&v["input_tokens"])?.checked_add(measured(&v["output_tokens"])?)?;
+    for key in ["cache_creation_input_tokens", "cache_read_input_tokens"] {
+        if let Some(extra) = v.get(key).filter(|x| !x.is_null()) {
+            sum = sum.checked_add(measured(extra)?)?;
+        }
+    }
+    measured(&json!(sum))
 }
 fn total(values: &[V]) -> V {
     if values.is_empty() {
@@ -483,6 +539,57 @@ fn token_overflow() {
         json!({"input_tokens":1,"output_tokens":9007199254740991u64}),
     ] {
         assert_eq!(total(&[v]), "unknown")
+    }
+}
+#[test]
+fn token_cache_and_rules() {
+    assert_eq!(
+        total(&[json!({
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "cache_creation_input_tokens": 20,
+            "cache_read_input_tokens": 30
+        })]),
+        65
+    );
+    // Codex cached_input_tokens is already part of input_tokens and must not be added.
+    assert_eq!(
+        total(&[json!({
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "cached_input_tokens": 6
+        })]),
+        15
+    );
+    // total_tokens wins when present.
+    assert_eq!(
+        total(&[json!({
+            "total_tokens": 12,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "cache_read_input_tokens": 100
+        })]),
+        12
+    );
+    // Null cache fields are treated as absent.
+    assert_eq!(
+        total(&[json!({
+            "input_tokens": 3,
+            "output_tokens": 4,
+            "cache_creation_input_tokens": null,
+            "cache_read_input_tokens": null
+        })]),
+        7
+    );
+    // Present but invalid fields give unknown.
+    for v in [
+        json!({"total_tokens": -5, "input_tokens": 3, "output_tokens": 4}),
+        json!({"input_tokens": 3, "output_tokens": 4, "cache_creation_input_tokens": -1}),
+        json!({"input_tokens": 3, "output_tokens": 4, "cache_read_input_tokens": "9"}),
+        json!({"input_tokens": 3, "output_tokens": 4, "cache_read_input_tokens": 2.5}),
+        json!({"input_tokens": 0, "output_tokens": 9007199254740991u64, "cache_read_input_tokens": 1}),
+    ] {
+        assert_eq!(total(&[v.clone()]), "unknown", "expected unknown for {v}");
     }
 }
 fn legacy(t: &mut V) {

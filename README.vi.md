@@ -100,6 +100,7 @@ Thay `login` bằng ID nhiệm vụ của bạn. Thay `<goal>` bằng yêu cầu
 | `iris-arc report --id login` | Xem kết quả và token theo từng AI |
 | `iris-arc cancel --id login` | Yêu cầu hủy |
 | `iris-arc resume --id login --retry-cancelled` | Mở lại nhiệm vụ đã hủy |
+| `iris-arc resume --id login --retry-unresolved` | Xóa trạng thái chưa rõ của lệnh CLI sau khi đã kiểm tra phiên cũ |
 
 ## Cách hoạt động
 

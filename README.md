@@ -5,7 +5,7 @@ Talk to one coding agent and let another write the code. Iris Arc is a command-l
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.1.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.1.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 [Install](#quick-start) · [Delegate](#delegate) · [Switch agents](#switch-agents-when-one-hits-its-limit) · [Commands](#commands) · [How it works](#how-it-works)
 

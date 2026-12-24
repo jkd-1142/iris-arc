@@ -5,7 +5,7 @@
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.1.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.1.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 [安裝](#快速開始) · [委派工作](#委派工作) · [切換助手](#額度用完時切換助手) · [指令](#指令) · [運作方式](#運作方式)
 

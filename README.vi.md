@@ -5,7 +5,7 @@ Trao đổi với một AI, để AI khác viết code. Iris Arc là công cụ 
 
 [English](README.md) · [Tiếng Việt](README.vi.md) · [繁體中文](README.zh-TW.md)
 
-![Rust](https://img.shields.io/badge/Rust-2.1.0-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2.1.1-f19665) ![SQLite](https://img.shields.io/badge/SQLite-local-6ed6bc) [![Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-8b7cef)](LICENSE)
 
 [Cài đặt](#bắt-đầu-nhanh) · [Giao việc](#giao-việc) · [Đổi AI](#đổi-ai-khi-hết-hạn-mức) · [Các lệnh](#các-lệnh) · [Cách hoạt động](#cách-hoạt-động)
 

@@ -497,6 +497,70 @@ pub fn active(pid: u64) -> bool {
     }
 }
 
+/// When a running process started. An id is reused after its process ends; the
+/// id together with this value names one process. None if it cannot be read.
+pub fn started_at(pid: u64) -> Option<String> {
+    if pid == 0 || pid > i32::MAX as u64 {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+            fn GetProcessTimes(
+                handle: isize,
+                created: *mut u64,
+                exited: *mut u64,
+                kernel: *mut u64,
+                user: *mut u64,
+            ) -> i32;
+            fn CloseHandle(handle: isize) -> i32;
+        }
+        unsafe {
+            let h = OpenProcess(0x1000, 0, pid as u32);
+            if h == 0 {
+                return None;
+            }
+            let (mut created, mut exited, mut kernel, mut user) = (0, 0, 0, 0);
+            let read = GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+            CloseHandle(h);
+            read.then(|| created.to_string())
+        }
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        // The command name may hold spaces and ')', so count from the last ')'.
+        let start = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?;
+        // Start times count from boot.
+        let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+        Some(format!("{}:{start}", boot.trim()))
+    }
+    #[cfg(target_os = "macos")]
+    unsafe {
+        let mut info: libc::proc_bsdinfo = std::mem::zeroed();
+        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+        let read = libc::proc_pidinfo(
+            pid as libc::c_int,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&mut info as *mut libc::proc_bsdinfo).cast(),
+            size,
+        );
+        (read == size).then(|| format!("{}.{}", info.pbi_start_tvsec, info.pbi_start_tvusec))
+    }
+    #[cfg(not(any(
+        windows,
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos"
+    )))]
+    {
+        None
+    }
+}
+
 // Short, internal rules. No external plugin or install step is needed.
 pub const CAVEMAN: &str = "Read only relevant context. Omit repeated logs. Keep the first error, paths, warnings, test counts and uncertainty. Keep explanations clear.";
 pub const PONYTAIL: &str = "Check existing code and tests first. Reuse helpers. Fix the cause with the smallest safe change. Preserve tests and avoid unrelated edits or new dependencies.";

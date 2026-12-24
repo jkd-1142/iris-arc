@@ -392,8 +392,17 @@ fn is_safe_value(val: &str, key: &str, op: &str, spaced: bool) -> bool {
         return false;
     }
     let atom = SAFE_ATOM.get_or_init(|| {
+        // A chain of calls such as `z.string().min(8)`. Its arguments may only be
+        // short numbers, names without digits or empty calls, so a key passed to
+        // one of the calls is still seen.
+        let name = r"[A-Za-z_][A-Za-z0-9_]*";
+        let path = format!(r"{name}(?:(?:\.|::){name})*");
+        let arg = format!(r"(?:\d{{1,6}}|[A-Za-z_]+(?:\.[A-Za-z_]+)*|{path}\(\))");
+        let args = format!(r"\(\s*(?:{arg}(?:\s*,\s*{arg})*\s*)?\)");
+        let chain = format!(r"{path}{args}(?:\??\.{name}{args})+");
         regex::Regex::new(
-            r"^(?:Option<[^<>]+>|(?:&(?:'[A-Za-z_][A-Za-z0-9_]*\s+)?(?:mut\s+)?)?(?:string|String|str|bytes|number|boolean|bool|any|unknown|never|void|null|undefined|None|true|false)\??|[A-Za-z_][A-Za-z_]*|[A-Za-z_][A-Za-z0-9_]*(?:(?:\??\.|::)[A-Za-z_][A-Za-z0-9_]*)+|[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)*\([^)\n]*\))$",
+            &[r"^(?:Option<[^<>]+>|(?:&(?:'[A-Za-z_][A-Za-z0-9_]*\s+)?(?:mut\s+)?)?(?:string|String|str|bytes|number|boolean|bool|any|unknown|never|void|null|undefined|None|true|false)\??|[A-Za-z_][A-Za-z_]*|[A-Za-z_][A-Za-z0-9_]*(?:(?:\??\.|::)[A-Za-z_][A-Za-z0-9_]*)+|[A-Za-z_][A-Za-z0-9_]*(?:(?:\.|::)[A-Za-z_][A-Za-z0-9_]*)*\([^)\n]*\)|", &chain, ")$"]
+                .concat(),
         )
         .unwrap()
     });
@@ -795,6 +804,11 @@ fn secret_table() {
         "token: string, // session token",
         "accessToken: string /* session */",
         "return { token: user.token, password: hash };",
+        " password: z.string().min(8)",
+        "+  password: z.string().min(8).max(128),",
+        "token: z.array(z.string()).min(1)",
+        "const token = crypto.randomBytes(32).toString()",
+        "const secret = await vault.client().read(name)",
     ];
     for case in allowed {
         assert!(!secret(case), "expected allowed: {case}");
@@ -836,6 +850,21 @@ fn secret_table() {
         "\");",
     ]
     .concat();
+    // Call expressions do not hide quoted values or keys.
+    let akia = ["AKIA", "IOSFODNN7", "EXAMPLE"].concat();
+    let value = ["hunter", "2", "hunter", "2"].concat();
+    for case in [
+        format!("password: wrap(\"{value}\")"),
+        format!("password: z.string().default(\"{value}\")"),
+        format!("password: {akia}"),
+        format!("password: z.string().default({akia})"),
+        format!("password: wrap(x).then({akia})"),
+        format!("password: z.string().min({value})"),
+        format!("password: z.string().{value}"),
+        ["PASS", "WORD=", "z.string().min(8)"].concat(),
+    ] {
+        assert!(secret(&case), "expected rejected: {case}");
+    }
     for case in [
         sk.as_str(),
         ghp.as_str(),

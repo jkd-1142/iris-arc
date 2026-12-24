@@ -20,16 +20,16 @@ description: Hand an agreed code change, review or research task to another AI C
 
 ## How to run
 - Once a code change is agreed, delegate it without waiting to be asked.
-- Write a self-contained task (goal, files, constraints, how to check it) to a file or stdin. The worker cannot see this chat.
-- Run `iris-arc delegate --prompt-file FILE` (or `--stdin`).
+- Write a self-contained task (goal, files, constraints, how to check it) with your file-writing tool to a UTF-8 file in a temp directory or outside the repository, so it does not show up as a change. The worker cannot see this chat.
+- Run `iris-arc delegate --prompt-file FILE`. Do not pipe the task through the shell: it can damage non-English letters.
 - If the user names an agent, pass `--to claude`, `--to codex` or `--to agy`.
 - For review or research only, add `--mode review` or `--mode research`.
 - If this app limits how long a command may run, add `--background`, then run `iris-arc wait --id ID` until the state is no longer `wait-timeout`.
 
 ## After it returns
-- `"state": "self"`: do the work directly, then run `iris-arc delegate --mode review --stdin`. If that also returns `self`, review it yourself.
+- `"state": "self"`: do the work directly, then run `iris-arc delegate --mode review --prompt-file FILE`. If that also returns `self`, review it yourself.
 - Otherwise read the result, inspect `git diff` and run the relevant tests yourself before reporting.
-- A worker's test results are its own claim. A `review` of `skipped`, `unparsed` or `unavailable` is not approval.
+- A worker's test results are its own claim. A `review` of `skipped`, `unparsed`, `unavailable` or `approved-partial` is not approval; check the files in `notShown` yourself.
 - Follow up on the same work with `iris-arc delegate --continue ID "what to change"`.
 - Never commit or push unless the user asked. Never revert files you did not change.
 - Never widen access: `iris-arc setup --access HOST=full` is only the user's decision.

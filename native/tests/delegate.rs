@@ -191,6 +191,7 @@ fn setup_is_idempotent_and_removable() {
         assert_eq!(first["access"][host], "workspace");
         let text = fs::read_to_string(lab.skill(host)).unwrap();
         assert!(text.starts_with("---\nname: iris-arc\n") && text.lines().count() < 60);
+        assert!(text.contains("--prompt-file") && !text.contains("--stdin"));
     }
     let again = lab.call(&["setup", "--yes"]);
     assert_eq!(again["files"], json!([]));
@@ -648,9 +649,15 @@ fn diffs_against_committed_content_without_sensitive_files() {
     );
     lab.script("agy", json!([{ "reply": APPROVE }, { "reply": APPROVE }]));
     let v = lab.call(&["delegate", "change a.txt"]);
-    assert_eq!(v["state"], "done", "{v}");
+    // The reviewer never saw server.key, so this is not a full approval.
+    assert_eq!(v["state"], "needs-attention", "{v}");
+    assert_eq!(v["review"], "approved-partial");
+    assert_eq!(v["notShown"], json!(["server.key"]));
     assert_eq!(v["changed"], json!(["a.txt", "server.key"]));
-    lab.call(&["delegate", "--mode", "review", "look again"]);
+    let v = lab.call(&["delegate", "--mode", "review", "look again"]);
+    assert_eq!(v["state"], "needs-attention", "{v}");
+    assert_eq!(v["review"], "approved-partial");
+    assert_eq!(v["notShown"], json!(["server.key"]));
     for call in &lab.calls()[1..] {
         let prompt = call["prompt"].as_str().unwrap();
         assert!(
@@ -658,8 +665,258 @@ fn diffs_against_committed_content_without_sensitive_files() {
             "{prompt}"
         );
         assert!(prompt.contains("[diff of server.key not included]"));
+        assert!(prompt.contains("Do not open them: server.key"));
         assert!(!prompt.contains("second"));
     }
+}
+
+#[test]
+fn partial_diff_is_not_full_approval() {
+    let lab = Lab::new();
+    lab.setup(&[]);
+    let big = "long line of text\n".repeat(3000);
+    lab.script(
+        "codex",
+        json!([
+            {"writes":{"a.txt":big,"b.txt":"small one\n"}},
+            {"writes":{"a.txt":"short now\n"}},
+            {"writes":{"a.txt":big}},
+            {"writes":{"schema.ts":"  password: z.string().min(8),\n"}}
+        ]),
+    );
+    lab.script(
+        "agy",
+        json!([
+            {"reply":r#"{"approved":false,"findings":[{"message":"shorten a.txt"}]}"#},
+            {"reply": APPROVE},
+            {"reply": APPROVE},
+            {"reply": APPROVE},
+            {"reply": APPROVE}
+        ]),
+    );
+    // A later round with nothing missing clears the field.
+    let v = lab.call(&["delegate", "write"]);
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!(v["review"], "approved");
+    assert!(v["notShown"].is_null(), "{v}");
+    let calls = lab.calls();
+    let first = calls[1]["prompt"].as_str().unwrap();
+    assert!(first.contains("+small one"), "a big file crowds out b.txt");
+    assert!(first.contains("before you decide: a.txt\n"), "{first}");
+
+    let v = lab.call(&["delegate", "make it long again"]);
+    assert_eq!(v["state"], "needs-attention", "{v}");
+    assert_eq!(v["review"], "approved-partial");
+    assert_eq!(v["notShown"], json!(["a.txt"]));
+    assert!(v["notes"].to_string().contains("notShown"), "{v}");
+
+    fs::remove_file(lab.root.join("a.txt")).unwrap();
+    fs::remove_file(lab.root.join("b.txt")).unwrap();
+    let v = lab.call(&["delegate", "add a schema"]);
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!(v["review"], "approved");
+    let calls = lab.calls();
+    let prompt = calls.last().unwrap()["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains("+  password: z.string().min(8),"),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn ignored_file_changes_are_noticed() {
+    let lab = Lab::new();
+    lab.setup(&[]);
+    lab.put(".gitignore", ".env\n*.log\ntarget/\n");
+    lab.put(".env", "VALUE=before\n");
+    fs::create_dir(lab.root.join("target")).unwrap();
+    lab.put("target/out", "1");
+
+    lab.script(
+        "agy",
+        json!([{"reply":APPROVE,"writes":{".env":"VALUE=by-reviewer\n"}}]),
+    );
+    let v = lab.call(&["delegate", "--mode", "review", "check"]);
+    assert_eq!(v["state"], "needs-attention", "{v}");
+    assert_eq!(v["readOnlyViolation"], true);
+    assert_eq!(v["violatedFiles"], json!([".env"]));
+
+    // Only ignored files: no reviewer call, no content anywhere.
+    lab.script(
+        "codex",
+        json!([{"writes":{".env":"VALUE=by-worker\n","new.log":"x","target/out":"2"}}]),
+    );
+    let before = lab.calls().len();
+    let v = lab.call(&["delegate", "edit settings"]);
+    assert_eq!(v["state"], "needs-attention", "{v}");
+    assert_eq!(v["review"], "skipped");
+    assert_eq!(v["changed"], json!([]));
+    assert_eq!(v["changedIgnored"], json!([".env", "new.log"]));
+    assert!(v["notes"].to_string().contains("Only git-ignored"), "{v}");
+    assert!(!v.to_string().contains("by-worker"));
+    assert_eq!(lab.calls().len(), before + 1);
+
+    // No fallback once an ignored file changed.
+    lab.script(
+        "codex",
+        json!([{}, {"writes":{"new.log":"y"},"error":"429 rate limit","code":1}]),
+    );
+    let before = lab.calls().len();
+    let v = lab.call(&["delegate", "again"]);
+    assert_eq!(v["state"], "failed", "{v}");
+    assert!(v["fallback"].is_null());
+    assert_eq!(v["changedIgnored"], json!(["new.log"]));
+    assert_eq!(lab.calls().len(), before + 1);
+
+    // With ordinary changes the review runs and sees no ignored content.
+    lab.script(
+        "codex",
+        json!([{}, {}, {"writes":{"a":"1",".env":"VALUE=third\n"}}]),
+    );
+    lab.script("agy", json!([{}, { "reply": APPROVE }]));
+    let v = lab.call(&["delegate", "both"]);
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!(v["changed"], json!(["a"]));
+    assert_eq!(v["changedIgnored"], json!([".env"]));
+    let calls = lab.calls();
+    let review = calls.last().unwrap()["prompt"].as_str().unwrap();
+    assert!(!review.contains("VALUE=third"), "{review}");
+}
+
+#[test]
+fn task_file_encodings_and_damaged_pipes() {
+    let lab = Lab::new();
+    lab.setup(&[]);
+    let task = "Sửa lỗi đăng nhập";
+    let utf16: Vec<u8> = [0xff, 0xfe]
+        .into_iter()
+        .chain(task.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let file = lab.path("task.txt");
+    fs::write(&file, &utf16).unwrap();
+    let file = file.to_str().unwrap();
+    let research = ["delegate", "--mode", "research", "--prompt-file", file];
+    let v = lab.call(&research);
+    assert_eq!(v["state"], "done", "{v}");
+    assert!(lab.calls()[0]["prompt"].as_str().unwrap().contains(task));
+
+    fs::write(file, b"S\xfda").unwrap();
+    let v = lab.call(&research);
+    assert!(v["error"].as_str().unwrap().contains("UTF-8"), "{v}");
+    fs::remove_file(file).unwrap();
+    let v = lab.call(&research);
+    assert!(v["error"].as_str().unwrap().contains("Cannot read"), "{v}");
+
+    let piped = |bytes: &[u8]| {
+        use std::io::Write;
+        let mut child = lab
+            .command(&["delegate", "--mode", "research", "--stdin"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(bytes).unwrap();
+        parse(child.wait_with_output().unwrap())
+    };
+    assert_eq!(piped(&utf16)["state"], "done");
+    let before = lab.calls().len();
+    let v = piped(b"S?a l?i\r\n");
+    if cfg!(windows) {
+        assert!(
+            v["error"].as_str().unwrap().contains("--prompt-file"),
+            "{v}"
+        );
+        assert_eq!(lab.calls().len(), before);
+    } else {
+        assert_eq!(v["state"], "done", "{v}");
+    }
+}
+
+/// Kills the process the test started, also when an assertion fails.
+struct Victim(std::process::Child);
+
+impl Drop for Victim {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn reused_process_id_is_not_killed() {
+    let lab = Lab::new();
+    lab.setup(&[]);
+    let first = lab.call(&["delegate", "--no-review", "x"]);
+    let id = first["id"].as_str().unwrap().to_owned();
+    let db = fs::read_dir(lab.path("state"))
+        .unwrap()
+        .map(|e| e.unwrap().path().join("state.db"))
+        .find(|p| p.is_file())
+        .unwrap();
+    let db = rusqlite::Connection::open(db).unwrap();
+    let key = format!("job:{id}");
+    let row: String = db
+        .query_row("SELECT v FROM records WHERE k=?", [&key], |r| r.get(0))
+        .unwrap();
+    let record: Value = serde_json::from_str(&row).unwrap();
+
+    // Some other program that now has the recorded id. It waits for stdin.
+    let mut cmd = Command::new(lab.path("bin").join(exe("codex")));
+    cmd.env("FAKE_DIR", lab.path("fake"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let mut victim = Victim(cmd.spawn().unwrap());
+    let pid = victim.0.id();
+
+    let mut check = |changes: Value, shown: &str, cancelled: &str| {
+        let mut record = record.clone();
+        for field in ["pid", "pidStart", "workerPid", "workerStart"] {
+            record[field] = Value::Null;
+        }
+        for (k, v) in changes.as_object().unwrap() {
+            record[k] = v.clone();
+        }
+        db.execute(
+            "UPDATE records SET v=? WHERE k=?",
+            [&record.to_string(), &key],
+        )
+        .unwrap();
+        db.execute("DELETE FROM records WHERE k=?", [format!("cancel:{key}")])
+            .unwrap();
+        assert_eq!(lab.call(&["job", &id])["state"], shown, "{changes}");
+        let v = lab.call(&["cancel", "--id", &id]);
+        assert_eq!(v["state"], cancelled, "{v}");
+        assert!(victim.0.try_wait().unwrap().is_none(), "killed: {changes}");
+        let next = lab.call(&["delegate", "--no-review", "next"]);
+        assert_ne!(next["state"], "blocked", "{next}");
+    };
+    // A finished job whose worker id was reused, with and without an identity.
+    check(
+        json!({"state":"failed","workerPid":pid,"workerStart":"0"}),
+        "failed",
+        "failed",
+    );
+    check(
+        json!({"state":"failed","workerPid":pid}),
+        "failed",
+        "failed",
+    );
+    // An unfinished one: another identity means the job process is gone.
+    check(
+        json!({"state":"running","pid":pid,"pidStart":"0"}),
+        "failed",
+        "failed",
+    );
+    // A 2.1.0 record may still be running, but is only marked, never killed.
+    check(
+        json!({"state":"running","pid":pid,"workerPid":pid}),
+        "running",
+        "cancelled",
+    );
 }
 
 /// npm installs claude and codex as .cmd shims.

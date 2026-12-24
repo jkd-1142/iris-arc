@@ -5,6 +5,10 @@ use std::io::Read;
 
 const MAX_RESULT_CHARS: usize = 4000;
 const MAX_DIFF_BYTES: usize = 24_000;
+/// Files diffed for one review; the rest are only reported as not shown.
+const MAX_DIFF_FILES: usize = 100;
+/// Git-ignored files whose content is compared.
+const MAX_IGNORED_FILES: usize = 1000;
 const MAX_FILE_BYTES: u64 = 1_000_000;
 const MAX_PROMPT_BYTES: usize = 200_000;
 /// How long a queued background job may take to report its process.
@@ -52,12 +56,18 @@ pub fn request(a: &Args) -> Result<Request> {
         let file = a.opt("--prompt-file");
         let meta = fs::metadata(file).with_context(|| format!("Cannot read {file}"))?;
         ensure!(meta.len() <= MAX_PROMPT_BYTES as u64, "Prompt is too large");
-        fs::read_to_string(file).with_context(|| format!("Cannot read {file}"))?
+        decode(&fs::read(file).with_context(|| format!("Cannot read {file}"))?)?
     } else if a.has("--stdin") {
-        let mut text = String::new();
+        let mut bytes = vec![];
         std::io::stdin()
             .take(MAX_PROMPT_BYTES as u64 + 1)
-            .read_to_string(&mut text)?;
+            .read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= MAX_PROMPT_BYTES, "Prompt is too large");
+        let text = decode(&bytes)?;
+        ensure!(
+            !(cfg!(windows) && looks_damaged(&text)),
+            "The text from stdin seems damaged: PowerShell probably replaced non-ASCII characters with '?'. Save the task as a UTF-8 file and use --prompt-file."
+        );
         text
     } else {
         positional[0].to_owned()
@@ -98,6 +108,45 @@ pub fn request(a: &Args) -> Result<Request> {
     })
 }
 
+/// UTF-8, with or without a byte order mark, or UTF-16 with one.
+fn decode(bytes: &[u8]) -> Result<String> {
+    let utf16 = |body: &[u8], unit: fn([u8; 2]) -> u16| {
+        (body.len() % 2 == 0)
+            .then(|| body.chunks_exact(2).map(|c| unit([c[0], c[1]])))
+            .and_then(|units| String::from_utf16(&units.collect::<Vec<_>>()).ok())
+    };
+    let text = match bytes {
+        [0xff, 0xfe, body @ ..] => utf16(body, u16::from_le_bytes),
+        [0xfe, 0xff, body @ ..] => utf16(body, u16::from_be_bytes),
+        _ => String::from_utf8(bytes.to_vec()).ok(),
+    };
+    // A NUL means UTF-32, UTF-16 without a mark or a binary file.
+    text.filter(|t| !t.contains('\0'))
+        .context("The task text is not UTF-8 or UTF-16. Save it as UTF-8 and try again.")
+}
+
+/// PowerShell 5.1 pipes text as ASCII, which turns other letters into '?'.
+/// True when at least two words have a '?' right before a letter or are only
+/// '???', or when no letter or digit is left at all.
+fn looks_damaged(text: &str) -> bool {
+    if text.contains('?') && !text.contains(char::is_alphanumeric) {
+        return true;
+    }
+    text.is_ascii()
+        && text
+            .split_whitespace()
+            // URLs and query strings.
+            .filter(|w| !w.contains(['/', '=', ':']))
+            .filter(|w| {
+                w.as_bytes()
+                    .windows(2)
+                    .any(|p| p[0] == b'?' && p[1].is_ascii_alphabetic())
+                    || w.len() > 2 && w.bytes().all(|b| b == b'?')
+            })
+            .nth(1)
+            .is_some()
+}
+
 // ---------------------------------------------------------------- records
 
 fn key(id: &str) -> String {
@@ -116,11 +165,28 @@ pub fn is_job(db: &Store, id: &str) -> bool {
     !id.is_empty() && db.get(&key(id)).is_ok_and(|v| v.is_object())
 }
 
+/// The process stored under `pid` is running and is the one recorded. Only such
+/// a process may be killed.
+fn ours(job: &V, pid: &str, start: &str) -> bool {
+    !job[start].is_null() && maybe_running(job, pid, start)
+}
+
+/// Like `ours`, but a record without a start identity (made by 2.1.0) counts as
+/// running while its process id is in use.
+fn maybe_running(job: &V, pid: &str, start: &str) -> bool {
+    let id = n(&job[pid]);
+    active(id)
+        && match job[start].as_str() {
+            Some(recorded) => started_at(id).as_deref() == Some(recorded),
+            None => true,
+        }
+}
+
 /// A job whose process is gone is failed, never "running".
 fn refresh(db: &Store, job: &mut V) -> Result<()> {
     let gone = |job: &V| {
         if n(&job["pid"]) > 0 {
-            !active(n(&job["pid"]))
+            !maybe_running(job, "pid", "pidStart")
         } else {
             now().saturating_sub(n(&job["created"])) > START_GRACE_MS
         }
@@ -132,8 +198,10 @@ fn refresh(db: &Store, job: &mut V) -> Result<()> {
     *job = db.get(&key(s(&job["id"])))?;
     if unfinished(job) && gone(job) {
         job["state"] = json!("failed");
-        job["error"] = json!(if active(n(&job["workerPid"])) {
+        job["error"] = json!(if ours(job, "workerPid", "workerStart") {
             "The job process exited unexpectedly and its worker may still be running. Run cancel to stop it."
+        } else if maybe_running(job, "workerPid", "workerStart") {
+            "The job process exited unexpectedly and its worker may still be running. Its process cannot be verified, so check and stop it yourself."
         } else {
             "The job process exited unexpectedly. Check git status for partial changes."
         });
@@ -204,11 +272,16 @@ pub fn cancel_job(db: &Store, id: &str) -> Result<V> {
         }
     }
     // Still running, or an orphaned worker of a dead job process.
-    if active(n(&job["workerPid"])) {
+    if ours(&job, "workerPid", "workerStart") {
         kill_tree(n(&job["workerPid"]));
+    } else if maybe_running(&job, "workerPid", "workerStart") {
+        note(
+            &mut job,
+            "The recorded worker process cannot be verified, so it was not stopped.",
+        );
     }
     if unfinished(&job) {
-        if active(n(&job["pid"])) {
+        if ours(&job, "pid", "pidStart") {
             kill_tree(n(&job["pid"]));
         }
         job["state"] = json!("cancelled");
@@ -277,6 +350,8 @@ fn shape(
         "changedAlreadyDirty",
         "reviewedFiles",
         "violatedFiles",
+        "notShown",
+        "changedIgnored",
     ] {
         let items = list(&job[k]);
         if k == "changed" || !items.is_empty() {
@@ -311,6 +386,8 @@ fn shape(
         "changedAlreadyDirtyTotal",
         "reviewedFilesTotal",
         "violatedFilesTotal",
+        "notShownTotal",
+        "changedIgnoredTotal",
     ];
     if cut || totals.iter().any(|k| !v[*k].is_null()) {
         v["truncated"] = json!(true);
@@ -399,7 +476,7 @@ pub fn run(db: &Store, a: &Args, req: Request) -> Result<V> {
     let caller = active_agent(a)?;
     if req.to.is_empty() && !previous.is_object() && caller == host {
         return Ok(if mode == "implement" {
-            json!({"state":"self","host":host,"message":"You are the configured implementer. Do the work yourself, then run `iris-arc delegate --mode review --stdin`."})
+            json!({"state":"self","host":host,"message":"You are the configured implementer. Do the work yourself. Then write the task with your file-writing tool to a UTF-8 file in a temp directory or outside the repository and run `iris-arc delegate --mode review --prompt-file FILE`."})
         } else {
             json!({"state":"self","host":host,"review":"skipped","message":"You are the configured reviewer. No second session was started; do this yourself, or choose another agent with --to."})
         });
@@ -434,10 +511,9 @@ pub fn run(db: &Store, a: &Args, req: Request) -> Result<V> {
             .open(db.dir.join("jobs.lock"))?;
         fs2::FileExt::lock_exclusive(&lock)?;
         if mode == "implement" {
-            if let Some(other) = jobs(db)?
-                .iter()
-                .find(|j| j["mode"] == "implement" && (unfinished(j) || active(n(&j["workerPid"]))))
-            {
+            if let Some(other) = jobs(db)?.iter().find(|j| {
+                j["mode"] == "implement" && (unfinished(j) || ours(j, "workerPid", "workerStart"))
+            }) {
                 bail!(
                     "Another implement job is active in this repository: {}",
                     s(&other["id"])
@@ -445,7 +521,7 @@ pub fn run(db: &Store, a: &Args, req: Request) -> Result<V> {
             }
         }
         if !req.background {
-            job["pid"] = json!(std::process::id());
+            own_pid(&mut job);
         }
         save(db, &job)?;
     }
@@ -489,9 +565,14 @@ pub fn run_queued(db: &Store, id: &str) -> Result<V> {
     Ok(V::Null)
 }
 
+fn own_pid(job: &mut V) {
+    job["pid"] = json!(std::process::id());
+    job["pidStart"] = json!(started_at(std::process::id().into()));
+}
+
 fn run_job(db: &Store, job: &mut V) -> Result<()> {
     job["state"] = json!("running");
-    job["pid"] = json!(std::process::id());
+    own_pid(job);
     job["notes"] = json!([]);
     job["changed"] = json!([]);
     job["tokens"] = json!({});
@@ -522,9 +603,41 @@ fn git_bytes(args: &[&str]) -> Result<Vec<u8>> {
     Ok(r.stdout)
 }
 
+/// Git-ignored files. A directory that is ignored as a whole (node_modules/,
+/// target/) is listed as one entry and skipped: changes inside are not noticed.
+fn ignored_files() -> Result<Vec<String>> {
+    let out = git_bytes(&[
+        "ls-files",
+        "-z",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+    ])?;
+    Ok(String::from_utf8_lossy(&out)
+        .split('\0')
+        .filter(|f| !f.is_empty() && !f.ends_with('/'))
+        .map(String::from)
+        .collect())
+}
+
+/// Compares a file over time without keeping its content.
+fn fingerprint(f: &str) -> Option<String> {
+    let meta = fs::symlink_metadata(f).ok()?;
+    if meta.is_symlink() {
+        return Some(hash(fs::read_link(f).ok()?.to_string_lossy().as_bytes()));
+    }
+    Some(match small_file(f) {
+        Some(body) => hash(body),
+        None => format!("{} {:?}", meta.len(), meta.modified().ok()),
+    })
+}
+
 /// Worktree, index and HEAD before a run. Nothing here is ever written back.
 struct Snapshot {
     files: BTreeMap<String, String>,
+    /// Ignored files; a fingerprint for the first MAX_IGNORED_FILES.
+    ignored: BTreeMap<String, Option<String>>,
     blobs: BTreeMap<String, String>,
     head: String,
     index: String,
@@ -606,8 +719,17 @@ impl Snapshot {
             .filter(|f| !sensitive(f))
             .filter_map(|f| Some((f.clone(), small_file(f)?)))
             .collect();
+        let ignored = ignored_files()?
+            .into_iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let print = (i < MAX_IGNORED_FILES).then(|| fingerprint(&f)).flatten();
+                (f, print)
+            })
+            .collect();
         Ok(Self {
             files,
+            ignored,
             blobs,
             head,
             index,
@@ -632,6 +754,21 @@ impl Snapshot {
         changed.sort();
         Ok(changed)
     }
+    /// Ignored files that are new, or whose compared content differs or is gone.
+    fn changed_ignored(&self) -> Result<Vec<String>> {
+        let mut changed: Vec<String> = ignored_files()?
+            .into_iter()
+            .filter(|f| !self.ignored.contains_key(f) && !self.files.contains_key(f))
+            .chain(
+                self.ignored
+                    .iter()
+                    .filter(|(f, old)| old.is_some() && fingerprint(f) != **old)
+                    .map(|(f, _)| f.clone()),
+            )
+            .collect();
+        changed.sort();
+        Ok(changed)
+    }
     fn git_moved(&self) -> Result<bool> {
         let (head, index) = git_state()?;
         Ok(head != self.head || index != self.index)
@@ -649,14 +786,21 @@ impl Snapshot {
     }
 }
 
-/// Bounded unified diff of the given files against their earlier content.
-/// Sensitive, binary and very large files are named but not included.
-fn diff_of(files: &[String], before: impl Fn(&str) -> Option<Vec<u8>>) -> Result<String> {
+/// Bounded unified diff of the given files against their earlier content, and
+/// the files the diff does not show completely. Sensitive, binary and very large
+/// files are named but not included. Small diffs are placed first, so one big
+/// file cannot crowd out the others.
+fn diff_of(
+    files: &[String],
+    before: impl Fn(&str) -> Option<Vec<u8>>,
+) -> Result<(String, Vec<String>)> {
     let tmp = tempfile::tempdir()?;
-    let mut all = String::new();
-    for f in files {
-        if all.len() >= MAX_DIFF_BYTES {
-            break;
+    let mut parts = vec![];
+    let mut missing = vec![false; files.len()];
+    for (i, f) in files.iter().enumerate() {
+        if i >= MAX_DIFF_FILES {
+            missing[i] = true;
+            continue;
         }
         let pair = (!sensitive(f))
             .then(|| {
@@ -666,7 +810,8 @@ fn diff_of(files: &[String], before: impl Fn(&str) -> Option<Vec<u8>>) -> Result
                 } else {
                     String::new()
                 };
-                (old.len() as u64 <= MAX_FILE_BYTES).then_some((old, new))
+                (old.len() as u64 <= MAX_FILE_BYTES && !old.contains('\0') && !new.contains('\0'))
+                    .then_some((old, new))
             })
             .flatten();
         let part = pair.and_then(|(old, new)| {
@@ -685,20 +830,44 @@ fn diff_of(files: &[String], before: impl Fn(&str) -> Option<Vec<u8>>) -> Result
             matches!(out.status.code(), Some(0 | 1))
                 .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
         });
-        match part.filter(|p| !secret(p)) {
-            Some(part) => all.push_str(&part),
-            None => all.push_str(&format!("[diff of {f} not included]\n")),
-        }
+        let part = part.filter(|p| !secret(p)).unwrap_or_else(|| {
+            missing[i] = true;
+            format!("[diff of {f} not included]\n")
+        });
+        parts.push(part);
     }
-    if all.len() > MAX_DIFF_BYTES {
-        let mut end = MAX_DIFF_BYTES;
-        while !all.is_char_boundary(end) {
-            end -= 1;
+    // Each diff may use an equal share of what is left; unused room moves on.
+    const CUT: &str = "\n... [diff truncated]\n";
+    let mut order: Vec<usize> = (0..parts.len()).collect();
+    order.sort_by_key(|&i| parts[i].len());
+    let mut left = MAX_DIFF_BYTES;
+    for (done, &i) in order.iter().enumerate() {
+        let share = left / (order.len() - done);
+        if parts[i].len() > share {
+            let mut end = share.saturating_sub(CUT.len());
+            while !parts[i].is_char_boundary(end) {
+                end -= 1;
+            }
+            parts[i].truncate(end);
+            parts[i].push_str(CUT);
+            missing[i] = true;
         }
-        all.truncate(end);
-        all.push_str("\n... [diff truncated]\n");
+        left = left.saturating_sub(parts[i].len());
     }
-    Ok(all)
+    let mut all = parts.concat();
+    if files.len() > MAX_DIFF_FILES {
+        all += &format!(
+            "[{} more files not included]\n",
+            files.len() - MAX_DIFF_FILES
+        );
+    }
+    let missing = files
+        .iter()
+        .zip(missing)
+        .filter(|(_, m)| *m)
+        .map(|(f, _)| f.clone())
+        .collect();
+    Ok((all, missing))
 }
 
 // ---------------------------------------------------------------- host calls
@@ -994,6 +1163,8 @@ impl Runner<'_> {
             fs::File::create(&err)?,
             |pid| {
                 job["workerPid"] = json!(pid);
+                // Read now: the child is not reaped yet, so the id is still its own.
+                job["workerStart"] = json!(started_at(pid.into()));
                 save(self.db, job)
             },
         );
@@ -1115,12 +1286,36 @@ fn worker_prompt(job: &V, readonly: bool, dirty: &[String]) -> String {
     prompt
 }
 
-fn review_prompt(task: &str, files: &[String], diff: &str) -> String {
+fn review_prompt(task: &str, files: &[String], diff: &str, not_shown: &[String]) -> String {
+    let (closed, open): (Vec<String>, Vec<String>) =
+        not_shown.iter().cloned().partition(|f| sensitive(f));
+    let mut missing = String::new();
+    if !open.is_empty() {
+        missing += &format!(
+            "The diff leaves out or cuts these files. Read them directly before you decide: {}\n\n",
+            names(&open)
+        );
+    }
+    if !closed.is_empty() {
+        missing += &format!(
+            "These files are sensitive. Do not open them: {}\n\n",
+            names(&closed)
+        );
+    }
     format!(
-        "Review this change. This is read-only work: do not edit files. You may read repository files.\n\nTask:\n{task}\n\nChanged files:\n{}\n\nDiff (may be partial):\n{diff}\n\n{}\nReply with JSON only: {{\"approved\":true|false,\"findings\":[{{\"file\":\"path\",\"line\":1,\"severity\":\"high|medium|low\",\"message\":\"...\"}}]}}",
+        "Review this change. This is read-only work: do not edit files. You may read repository files.\n\nTask:\n{task}\n\nChanged files:\n{}\n\n{missing}Diff (may be partial):\n{diff}\n\n{}\nReply with JSON only: {{\"approved\":true|false,\"findings\":[{{\"file\":\"path\",\"line\":1,\"severity\":\"high|medium|low\",\"message\":\"...\"}}]}}",
         names(files),
         worker_rules()
     )
+}
+
+/// The diff shown to a reviewer is incomplete for these files.
+fn set_not_shown(job: &mut V, files: &[String]) {
+    job["notShown"] = if files.is_empty() {
+        V::Null
+    } else {
+        json!(files)
+    };
 }
 
 /// (approved, findings). Anything ambiguous is None, never approval.
@@ -1143,22 +1338,28 @@ fn parse_verdict(raw: &str) -> Option<(bool, V)> {
     fenced.iter().all(|x| x.0 == first.0).then_some(first)
 }
 
-/// Record a verdict. Returns whether the reviewer approved.
+/// Record a verdict. Returns whether the reviewer approved the whole change.
 fn verdict(job: &mut V, reply: &str) -> bool {
     match parse_verdict(reply) {
         Some((approved, findings)) => {
-            job["review"] = json!(if approved {
+            let partial = approved && !list(&job["notShown"]).is_empty();
+            job["review"] = json!(if partial {
+                "approved-partial"
+            } else if approved {
                 "approved"
             } else {
                 "changes-requested"
             });
+            if partial {
+                note(job, "The reviewer did not get the whole diff. The lead must check the files in notShown.");
+            }
             job["findings"] = if secret(&findings.to_string()) {
                 json!([{"message":"Findings withheld: they look like they contain a secret"}])
             } else {
                 findings
             };
             job["reviewText"] = V::Null;
-            approved
+            approved && !partial
         }
         None => {
             job["review"] = json!("unparsed");
@@ -1213,7 +1414,7 @@ fn read_only(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
     let mut session = job["session"].as_str().map(String::from);
     let prompt = if review {
         let head = before.head.clone();
-        let diff = diff_of(&before.dirty, |f| {
+        let (diff, not_shown) = diff_of(&before.dirty, |f| {
             // A file that is not in HEAD is new: its earlier content is empty.
             if head.is_empty() {
                 return Some(vec![]);
@@ -1221,7 +1422,8 @@ fn read_only(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
             Some(git_bytes(&["cat-file", "--filters", &format!("{head}:{f}")]).unwrap_or_default())
         })?;
         job["reviewedFiles"] = json!(before.dirty);
-        review_prompt(s(&job["task"]), &before.dirty, &diff)
+        set_not_shown(job, &not_shown);
+        review_prompt(s(&job["task"]), &before.dirty, &diff, &not_shown)
     } else {
         worker_prompt(job, true, &before.dirty)
     };
@@ -1239,7 +1441,10 @@ fn read_only(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
         )?;
         session = id.or(session);
         job["session"] = json!(session);
-        let changed = before.changed()?;
+        let mut changed = before.changed()?;
+        changed.extend(before.changed_ignored()?);
+        changed.sort();
+        changed.dedup();
         let moved = before.git_moved()?;
         if let Outcome::Failed { kind, .. } = outcome {
             if matches!(kind, "quota" | "auth")
@@ -1285,7 +1490,7 @@ fn violation(job: &mut V, files: Vec<String>, moved: bool) {
     if job["state"] == "done" || job["state"] == "running" {
         job["state"] = json!("needs-attention");
     }
-    note(job, "WARNING: files, HEAD or the index changed during a read-only run. Nothing was reverted; check git status.");
+    note(job, "WARNING: files, HEAD or the index changed during a read-only run. Nothing was reverted; check git status and the listed files (git status does not show ignored files).");
 }
 
 fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
@@ -1313,6 +1518,13 @@ fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
         // Also after a failure, timeout or cancel: report what is on disk.
         let changed = before.changed()?;
         let moved = before.git_moved()?;
+        let ignored = before.changed_ignored()?;
+        if !ignored.is_empty() {
+            if job["changedIgnored"].is_null() {
+                note(job, "Git-ignored files changed; they are listed in changedIgnored and no reviewer sees their content.");
+            }
+            job["changedIgnored"] = json!(ignored);
+        }
         job["changed"] = json!(changed);
         job["changedAlreadyDirty"] = json!(changed
             .iter()
@@ -1327,6 +1539,7 @@ fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
                 if let Outcome::Failed { kind, .. } = other {
                     if matches!(kind, "quota" | "auth")
                         && changed.is_empty()
+                        && ignored.is_empty()
                         && !moved
                         && job["fallback"].is_null()
                     {
@@ -1341,7 +1554,7 @@ fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
                     }
                 }
                 stop(job, &other);
-                if !changed.is_empty() {
+                if !changed.is_empty() || !ignored.is_empty() {
                     note(job, "Files were changed before the run stopped. Nothing was reverted and no other host was tried.");
                 }
                 return Ok(());
@@ -1353,6 +1566,15 @@ fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
                 job,
                 "HEAD or the Git index changed during the run. Check git log and git status.",
             );
+        }
+        if changed.is_empty() && !ignored.is_empty() {
+            job["state"] = json!("needs-attention");
+            job["review"] = json!("skipped");
+            note(
+                job,
+                "Only git-ignored files changed, so no review ran. The lead must check them.",
+            );
+            return Ok(());
         }
         if changed.is_empty() {
             job["state"] = json!("needs-attention");
@@ -1380,8 +1602,9 @@ fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
             return Ok(());
         };
         job["reviewer"] = json!(reviewer);
-        let diff = diff_of(&changed, |f| before.before(f))?;
-        let review = review_prompt(s(&job["task"]), &changed, &diff);
+        let (diff, not_shown) = diff_of(&changed, |f| before.before(f))?;
+        set_not_shown(job, &not_shown);
+        let review = review_prompt(s(&job["task"]), &changed, &diff, &not_shown);
         let guard = Snapshot::take()?;
         let (outcome, _) = runner.call(
             job,
@@ -1394,7 +1617,10 @@ fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
                 label: format!("review-{round}-{reviewer}"),
             },
         )?;
-        let touched = guard.changed()?;
+        let mut touched = guard.changed()?;
+        touched.extend(guard.changed_ignored()?);
+        touched.sort();
+        touched.dedup();
         let reviewer_moved = guard.git_moved()?;
         job["state"] = json!("needs-attention");
         let approved = match &outcome {
@@ -1448,6 +1674,89 @@ fn implement(runner: &Runner, job: &mut V, before: &Snapshot) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_bytes_are_decoded() {
+        let text = "Sửa lỗi 😀";
+        assert_eq!(decode(text.as_bytes()).unwrap(), text);
+        let utf8 = [b"\xef\xbb\xbf", text.as_bytes()].concat();
+        assert_eq!(decode(&utf8).unwrap().trim_start_matches('\u{feff}'), text);
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let le: Vec<u8> = [0xff, 0xfe]
+            .into_iter()
+            .chain(units.iter().flat_map(|u| u.to_le_bytes()))
+            .collect();
+        let be: Vec<u8> = [0xfe, 0xff]
+            .into_iter()
+            .chain(units.iter().flat_map(|u| u.to_be_bytes()))
+            .collect();
+        assert_eq!(decode(&le).unwrap(), text);
+        assert_eq!(decode(&be).unwrap(), text);
+        for bad in [
+            &b"S\xfda"[..],
+            b"a\0b\0",
+            b"\xff\xfea",
+            b"\xff\xfe\x00\xd8",
+            b"\xff\xfe\0\0a\0\0\0",
+        ] {
+            let error = decode(bad).unwrap_err().to_string();
+            assert!(error.contains("Save it as UTF-8"), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn damaged_pipe_text_is_recognised() {
+        for damaged in [
+            "S?a l?i ??ng nh?p",
+            "Th?m n?t x?a",
+            "?? ??",
+            "??? login.ts ????",
+            "fix the l?i in s?a.rs please",
+        ] {
+            assert!(looks_damaged(damaged), "{damaged}");
+        }
+        for fine in [
+            "Why? Because it fails. Is it ok?",
+            "Open https://example.invalid/a?b=1 and http://x.invalid/c?d",
+            "use a?.b and c?.d",
+            "a ?? b ?? c",
+            "one S?a word only",
+            "query ?a=1 and ?b=2",
+            "Sửa l?i và s?a",
+            "",
+        ] {
+            assert!(!looks_damaged(fine), "{fine}");
+        }
+    }
+
+    #[test]
+    fn diff_budget_is_shared_and_gaps_are_listed() {
+        let _cwd = TEST_CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let old = env::current_dir().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        env::set_current_dir(tmp.path()).unwrap();
+        fs::write("a.txt", "long line of text\n".repeat(3000)).unwrap();
+        fs::write("b.txt", "small\n").unwrap();
+        fs::write("c.bin", b"\0\x01").unwrap();
+        let files: Vec<String> = ["a.txt", "b.txt", "c.bin", ".env"].map(String::from).into();
+        let result = diff_of(&files, |_| Some(vec![]));
+        let many: Vec<String> = (0..MAX_DIFF_FILES + 3).map(|i| format!("n{i}")).collect();
+        // No earlier content: nothing to diff, so no Git process per file.
+        let crowded = diff_of(&many, |_| None);
+        env::set_current_dir(old).unwrap();
+
+        let (diff, missing) = result.unwrap();
+        assert!(diff.len() <= MAX_DIFF_BYTES);
+        assert!(diff.contains("+small") && diff.contains("[diff truncated]"));
+        assert_eq!(missing, ["a.txt", "c.bin", ".env"]);
+        let prompt = review_prompt("t", &files, &diff, &missing);
+        assert!(prompt.contains("before you decide: a.txt, c.bin\n"));
+        assert!(prompt.contains("Do not open them: .env\n"));
+
+        let (diff, missing) = crowded.unwrap();
+        assert!(diff.contains("[3 more files not included]"));
+        assert_eq!(missing, many, "including the files never reached");
+    }
 
     #[test]
     fn agy_denied_command_is_reported() {
